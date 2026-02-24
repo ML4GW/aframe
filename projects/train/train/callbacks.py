@@ -132,7 +132,9 @@ class SaveAugmentedBatch(Callback):
             batch = {f"input_{i}": x for i, x in enumerate(X)}
             # unsupervised models have no labels
             if y is not None:
-                batch["y"] = y
+                if not isinstance(y, tuple):
+                    y = (y,)
+                batch = {f"output_{i}": y for i, y in enumerate(y)}
             write_hdf5(f"{save_dir}/batch.hdf5", batch)
 
             # build val batch by hand
@@ -141,7 +143,7 @@ class SaveAugmentedBatch(Callback):
             )
             background = background.to(device)
             signals = signals.to(device)
-            X_bg, X_inj = trainer.datamodule.build_val_batches(
+            X_bg, X_inj, *_ = trainer.datamodule.build_val_batches(
                 background, signals
             )
             # Make background and injected validation data into
