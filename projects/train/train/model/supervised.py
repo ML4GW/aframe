@@ -72,7 +72,7 @@ class SupervisedAframeRegression(SupervisedAframe):
         )
 
     def train_step(self, batch: tuple[Tensor, Tensor]) -> Tensor:
-        X, y, mu = batch
+        X, (y, mu) = batch
         mask = y.bool().squeeze()
 
         y_hat, heatmap_hat = self(X)
@@ -183,7 +183,7 @@ class SupervisedAframeRegression(SupervisedAframe):
         # scale lr by number of GPUs
         # https://arxiv.org/pdf/1706.02677.pdf
         lr = self.hparams.learning_rate * world_size
-        self._logger.info(f"Scaled lr by {world_size} to {lr}")
+        logger.info(f"Scaled lr by {world_size} to {lr}")
 
         backbone_params = self.model.backbone.parameters()
         dilated_layer_params = self.model.dilated_layer.parameters()

@@ -176,8 +176,6 @@ class TimeDomainSupervisedRegressionDataset(SupervisedAframeDataset):
             else:
                 [batch] = batch
                 batch = self.inject(batch)
-            X, (y, mu) = batch
-            batch = (X, y, mu)
         elif self.trainer.validating or self.trainer.sanity_checking:
             # If we're in validation mode but we're not validating
             # on the local device, the relevant tensors will be
@@ -203,7 +201,7 @@ class TimeDomainSupervisedRegressionDataset(SupervisedAframeDataset):
                 "if waveforms are being loaded from disk, got None"
             )
 
-        X, psds = self.psd_estimator(X)
+        X, asds = self.asd_estimator(X)
         X = self.inverter(X)
         X = self.reverser(X)
         # sample enough waveforms to do true injections,
@@ -230,7 +228,7 @@ class TimeDomainSupervisedRegressionDataset(SupervisedAframeDataset):
 
         snrs = self.snr_sampler.sample((mask.sum().item(),)).to(X.device)
         responses = self.projector(
-            dec, psi, phi, snrs, psds[mask], cross=hc, plus=hp
+            dec, psi, phi, snrs, asds[mask], cross=hc, plus=hp
         )
         # If we're loading waveforms from disk, we'll have sliced
         # the waveforms already in `on_before_batch_transfer`
@@ -266,16 +264,16 @@ class TimeDomainSupervisedRegressionDataset(SupervisedAframeDataset):
         mu[mute_indices] = -1
         mu = mu[mu >= 0]
 
-        X = self.whitener(X, psds)
+        X = self.whitener(X, asds)
         return X, (y, mu)
 
     def build_val_batches(self, background, signals):
-        X_bg, X_inj, psds = super().build_val_batches(background, signals)
-        X_bg = self.whitener(X_bg, psds)
+        X_bg, X_inj, asds = super().build_val_batches(background, signals)
+        X_bg = self.whitener(X_bg, asds)
         # whiten each view of injections
         X_fg = []
         for inj in X_inj:
-            inj = self.whitener(inj, psds)
+            inj = self.whitener(inj, asds)
             X_fg.append(inj)
 
         X_fg = torch.stack(X_fg)

@@ -125,7 +125,7 @@ class SaveAugmentedBatch(Callback):
             device = pl_module.device
             save_dir = trainer.logger.save_dir
 
-            X, y = trainer.datamodule.sample_train_batch(device)
+            X, y, *_ = trainer.datamodule.sample_train_batch(device)
             # If X is not a tuple, make it one for consistency
             # of format for saving to file below
             if not isinstance(X, tuple):
@@ -135,7 +135,8 @@ class SaveAugmentedBatch(Callback):
             if y is not None:
                 if not isinstance(y, tuple):
                     y = (y,)
-                batch = {f"output_{i}": y for i, y in enumerate(y)}
+                for i, y_i in enumerate(y):
+                    batch[f"output_{i}"] = y_i
             write_hdf5(f"{save_dir}/batch.hdf5", batch)
 
             # build val batch by hand
