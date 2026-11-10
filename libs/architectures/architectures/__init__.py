@@ -5,7 +5,7 @@ from .supervised import (
     SupervisedHeterodyneTimeDomainResNet,
     SupervisedMultiModalResNet,
     SupervisedSpectrogramDomainResNet,
-    SupervisedTimeDomainResNet,
     SupervisedTimeDomainRegression,
+    SupervisedTimeDomainResNet,
     SupervisedTimeSpectrogramResNet,
 )

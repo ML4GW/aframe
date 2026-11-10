@@ -33,8 +33,8 @@ def export(
     fduration: float,
     asd_length: float,
     preprocessor: torch.nn.Module,
+    output_shapes: dict[str, tuple[int, ...]],
     streams_per_gpu: int = 1,
-    output_names: list[str] = ["detection_statistic"],
     aframe_instances: int | None = None,
     preproc_instances: int | None = None,
     platform: qv.Platform = qv.Platform.TENSORRT,
@@ -85,11 +85,13 @@ def export(
         preprocessor:
             PyTorch module that defines how data from the snapshotter
             is manipulated before being given the model
+        output_shapes:
+            A dictionary of output shapes and keys.
+            Use () for a 1d timeseries and (int,) for other shapes.
+            One key must be "detection_statistic"
         streams_per_gpu:
             The number of snapshot states to host per GPU during
             inference
-        output_names:
-            Names used to label outputs.
         aframe_instances:
             The number of concurrent execution instances of the
             aframe architecture to host per GPU during inference
@@ -138,7 +140,7 @@ def export(
         input_shape_dict = {
             key: (batch_size,) + tuple(batch_file[key].shape[1:])
             for key in batch_file.keys()
-            if key.startswith("input")
+            if not key.startswith("output")
         }
 
     # the network will have some different keyword
@@ -158,6 +160,7 @@ def export(
     if platform in (qv.Platform.ONNX, qv.Platform.TENSORRT):
         kwargs["dynamo"] = True
 
+    output_names = list(output_shapes.keys())
     aframe.export_version(
         graph,
         input_shapes=input_shape_dict,

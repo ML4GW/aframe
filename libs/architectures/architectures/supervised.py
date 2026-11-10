@@ -1,11 +1,10 @@
 from typing import Literal
 
 import torch
-from torch import nn
 from jaxtyping import Float
 from ml4gw.nn.resnet.resnet_1d import NormLayer, ResNet1D
 from ml4gw.nn.resnet.resnet_2d import ResNet2D
-from torch import Tensor
+from torch import Tensor, nn
 
 from architectures import Architecture
 from architectures.networks import S4Model, WaveNet, Xylophone
@@ -416,8 +415,8 @@ class SupervisedTimeDomainRegression(SupervisedArchitecture):
         groups: int = 1,
         width_per_group: int = 64,
         final_activation: str | None = "sigmoid",
-        stride_type: Optional[list[Literal["stride", "dilation"]]] = None,
-        norm_layer: Optional[NormLayer] = None,
+        stride_type: list[Literal["stride", "dilation"]] | None = None,
+        norm_layer: NormLayer | None = None,
     ) -> None:
         super().__init__()
         self.backbone = ResNet1D(

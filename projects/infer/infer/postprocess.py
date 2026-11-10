@@ -81,25 +81,20 @@ class Postprocessor:
         shifts = np.ones((len(events), len(self.shifts))) * self.shifts
         return EventSet(events, times, shifts, Tb)
 
-    def __call__(self, y: dict[str, np.ndarray | None] = {"detection_statistic": None}) -> EventSet:
+    def __call__(self, y: dict[str, np.ndarray] | None = None) -> EventSet:
         # in the case where we didn't perform
         # injections on this shift
         # just return an empty event set
-        y = y['detection_statistic']
         if y is None:
             return EventSet()
+        y = y["detection_statistic"]
         burn_in = self.stream_outputs.burn_in_size
         y = self.stream_outputs.integrate(y[burn_in:], first_output=burn_in)
         return self.cluster(y)
 
 
 class MergerTimePostprocessor(Postprocessor):
-    def __init__(
-        self,
-        kernel_length: float,
-        *args,
-        **kwargs
-    ) -> None:
+    def __init__(self, kernel_length: float, *args, **kwargs) -> None:
         """
         Postprocessor with merger time regression
 
@@ -108,10 +103,14 @@ class MergerTimePostprocessor(Postprocessor):
                 Length of the window seen by the network in seconds
         """
         super().__init__(*args, **kwargs)
-        self.inference_sampling_rate = kwargs['inference_sampling_rate']
+        self.inference_sampling_rate = kwargs["inference_sampling_rate"]
         self.kernel_length = kernel_length
         self.integration_window_size = (
-            int(kwargs['inference_sampling_rate'] * kwargs['integration_window_length']) + 1
+            int(
+                kwargs["inference_sampling_rate"]
+                * kwargs["integration_window_length"]
+            )
+            + 1
         )
 
     def merger_time(self, pred_times: np.ndarray, i: int) -> float:
@@ -167,19 +166,32 @@ class MergerTimePostprocessor(Postprocessor):
         return EventSet(events, times, shifts, Tb)
 
     def __call__(
-        self, y: dict[str, np.ndarray] = {"detection_statistic": None, "heatmap": None}) -> EventSet:
+        self,
+        y: dict[str, np.ndarray] | None = None,
+    ) -> EventSet:
         # in the case where we didn't perform
         # injections on this shift
         # just return an empty event set
-        if y["detection_statistic"] is None:
+        if y is None:
             return EventSet()
 
         burn_in = self.stream_outputs.burn_in_size
-        y = {key: y[key][burn_in :] for key in y.keys()}
+        y = {key: y[key][burn_in:] for key in y.keys()}
 
-        y['detection_statistic'] = self.stream_outputs.integrate(y['detection_statistic'], first_output=burn_in)
+        y["detection_statistic"] = self.stream_outputs.integrate(
+            y["detection_statistic"], first_output=burn_in
+        )
 
-        times = self.t0 + np.arange(len(y["detection_statistic"])) / self.inference_sampling_rate
-        pred_times = (np.argmax(y["heatmap"], axis=-1) / y["heatmap"].shape[-1] * self.kernel_length + times)
-        y = self.cluster(y['detection_statistic'], pred_times)
+        times = (
+            self.t0
+            + np.arange(len(y["detection_statistic"]))
+            / self.inference_sampling_rate
+        )
+        pred_times = (
+            np.argmax(y["heatmap"], axis=-1)
+            / y["heatmap"].shape[-1]
+            * self.kernel_length
+            + times
+        )
+        y = self.cluster(y["detection_statistic"], pred_times)
         return y

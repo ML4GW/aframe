@@ -26,8 +26,9 @@ def test_postprocessor_times():
         integration_window_length=1.5,
         cluster_window_length=2.0,
     )
-    y = np.zeros(200)
-    y[40] = 10.0
+    y = {}
+    y["detection_statistic"] = np.zeros(200)
+    y["detection_statistic"][40] = 10.0
     events = postprocessor(y)
     loudest = events.detection_time[np.argmax(events.detection_statistic)]
     # available at 100 + 41 / 4, timestamped 0.5 + 1.5 earlier

@@ -210,7 +210,10 @@ class ShiftBatchSequence:
         return list(range(num_shifts)) + list(self.injected_idx)
 
     def results(
-        self, outputs: np.ndarray, postprocessors: list[Postprocessor], output_shapes = dict[str, tuple[int, ...]]
+        self,
+        outputs: dict[str, np.ndarray],
+        postprocessors: list[Postprocessor],
+        output_shapes: dict[str, tuple[int, ...]],
     ) -> list[
         tuple[EventSet, RecoveredInjectionSet, np.ndarray, np.ndarray | None]
     ]:
@@ -226,8 +229,9 @@ class ShiftBatchSequence:
                 A list of postprocessors for each shift, arranged in
                 the order of the shifts.
             output_shapes:
-                A dictionary of output shapes and keys. Use () for a 1d timeseries and (int,) for other shapes.
-                Postprocessor assumes that one of the keys is "detection_statistic"
+                A dictionary of output shapes and keys.
+                Use () for a 1d timeseries and (int,) for other shapes.
+                One key must be "detection_statistic"
 
         Returns:
             A list of tuples, one tuple per shift. Each tuple holds
@@ -235,7 +239,10 @@ class ShiftBatchSequence:
               foreground outputs or None)`.
         """
         # Trim the outputs from the padded final batch
-        outputs = {key: outputs[key][:, : self.stream_layout.num_outputs] for key in output_shapes.keys()}
+        outputs = {
+            key: outputs[key][:, : self.stream_layout.num_outputs]
+            for key in output_shapes.keys()
+        }
 
         # Split the rows into each shift's background and injected outputs.
         # The first S rows are the background streams, and row S + j is the
@@ -250,12 +257,17 @@ class ShiftBatchSequence:
         # injected events to that shift's injections.
         results = []
         for s, postprocessor in enumerate(postprocessors):
-            background_ts = {key: background_outputs[key][s] for key in output_shapes.keys()}
+            background_ts = {
+                key: background_outputs[key][s] for key in output_shapes.keys()
+            }
             background = postprocessor(background_ts)
             foreground_ts = None
             if s in self.injected_idx:
                 idx = self.injected_idx.index(s)
-                foreground_ts = {key: foreground_outputs[key][idx] for key in output_shapes.keys()}
+                foreground_ts = {
+                    key: foreground_outputs[key][idx]
+                    for key in output_shapes.keys()
+                }
             foreground = self.recover(postprocessor(foreground_ts), s)
 
             results.append(
@@ -338,9 +350,13 @@ class RnPStreamSequence:
         return [0]
 
     def results(
-        self, outputs: np.ndarray, postprocessors: list[Postprocessor]
+        self,
+        outputs: dict[str, np.ndarray],
+        postprocessors: list[Postprocessor],
     ) -> list[tuple[EventSet, EventSet, np.ndarray, np.ndarray]]:
         # Trim the outputs computed from the padding of the final step.
-        timeseries = outputs[0, : self.stream_layout.num_outputs]
-        events = postprocessors[0](timeseries)
+        timeseries = outputs["detection_statistic"][
+            0, : self.stream_layout.num_outputs
+        ]
+        events = postprocessors[0]({"detection_statistic": timeseries})
         return [(events, events, timeseries, timeseries)]

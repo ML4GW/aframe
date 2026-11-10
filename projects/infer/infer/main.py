@@ -28,6 +28,7 @@ def infer_local(
     client: LocalInferenceClient,
     sequence: ShiftBatchSequence | RnPStreamSequence,
     postprocessors: list[Postprocessor],
+    output_shapes: dict[str, tuple[int, ...]],
 ) -> list[tuple[EventSet, EventSet, np.ndarray, np.ndarray | None]]:
     """Run inference in-process on every stream of a sequence at once."""
     client.reset()
@@ -35,17 +36,22 @@ def infer_local(
     if on_gpu:
         torch.cuda.reset_peak_memory_stats()
 
-    outputs = []
+    outputs = {key: [] for key in output_shapes.keys()}
     model_time = 0.0
     start = time.perf_counter()
     for update in tqdm(sequence):
         loaded = time.perf_counter()
-        outputs.append(client.infer_streams(update, sequence.asd_source))
+        for key, value in client.infer_streams(
+            update, sequence.asd_source, output_shapes
+        ).items():
+            outputs[key].append(value)
         model_time += time.perf_counter() - loaded
     inferred = time.perf_counter()
 
-    outputs = np.concatenate(outputs, axis=-1)
-    results = sequence.results(outputs, postprocessors)
+    outputs = {
+        key: np.concatenate(value, axis=1) for key, value in outputs.items()
+    }
+    results = sequence.results(outputs, postprocessors, output_shapes)
     end = time.perf_counter()
 
     peak = torch.cuda.max_memory_allocated() / 2**30 if on_gpu else 0.0
@@ -63,7 +69,12 @@ class TritonOutputs:
     """Collect a Triton server's responses for every stream of a sequence."""
 
     def __init__(
-        self, num_streams: int, num_steps: int, batch_size: int, base_id: int, output_shapes: dict[str, tuple[int, ...]]
+        self,
+        num_streams: int,
+        num_steps: int,
+        batch_size: int,
+        base_id: int,
+        output_shapes: dict[str, tuple[int, ...]],
     ):
         """
         Args:
@@ -80,7 +91,12 @@ class TritonOutputs:
 
         # Allocate one row of outputs per stream and keep track of which
         # streams have had a response and which have had their final one.
-        self.outputs = {key: np.zeros((num_streams, num_steps * batch_size, *self.output_shapes[key])) for key in self.output_shapes.keys()}
+        self.outputs = {
+            key: np.zeros(
+                (num_streams, num_steps * batch_size, *self.output_shapes[key])
+            )
+            for key in self.output_shapes.keys()
+        }
         self._started = {base_id + i: False for i in range(num_streams)}
         self._done = {base_id + i: False for i in range(num_streams)}
 
@@ -93,29 +109,40 @@ class TritonOutputs:
         return all(self._done.values())
 
     def __call__(
-        self, output: np.ndarray, request_id: int, sequence_id: int
-    ) -> np.ndarray | None:
+        self,
+        output: np.ndarray | dict[str, np.ndarray],
+        request_id: int,
+        sequence_id: int,
+    ) -> dict[str, np.ndarray] | None:
         """
         Once all outputs are present, returns those outputs in an array
         with one row per stream.
 
         Args:
-            output: Outputs of one request, of shape `key: (batch_size, *self.output_shapes[key])`
-            request_id: Step at which the request was sent
-            sequence_id: the base_id plus the index of the request's stream
+            output:
+                Outputs of one request, of shape
+                `(batch_size, *self.output_shapes[key])`
+                or (batch_size, 1) for single output
+            request_id:
+                Step at which the request was sent
+            sequence_id:
+                The base_id plus the index of the request's stream
 
         Returns:
-            If all `(num_streams, num_steps * batch_size)` outputs are present,
-            they are returned. Otherwise None.
+            If all
+            `(num_streams, num_steps * batch_size, *self.output_shapes[key])`
+            outputs are present, they are returned. Otherwise None.
         """
         # Write the response into its stream's row with this step's offset.
         stream = sequence_id - self.base_id
         start = request_id * self.batch_size
         stop = (request_id + 1) * self.batch_size
         if len(self.output_shapes.keys()) == 1:
-            self.outputs[next(iter(self.output_shapes))][stream, start:stop] = output[:, 0]
+            self.outputs[next(iter(self.output_shapes))][
+                stream, start:stop
+            ] = output[:, 0]
         else:
-            for i, key in enumerate(self.output_shapes.keys()):
+            for _, key in enumerate(self.output_shapes.keys()):
                 if len(self.output_shapes[key]) == 0:
                     self.outputs[key][stream, start:stop] = output[key][:, 0]
                 else:
@@ -124,7 +151,7 @@ class TritonOutputs:
         # Record that the stream has started, and whether this was the
         # response to its last step.
         self._started[sequence_id] = True
-        if stop == self.outputs.shape[-1]:
+        if stop == self.outputs["detection_statistic"].shape[-1]:
             self._done[sequence_id] = True
 
         if self.done:
@@ -137,8 +164,8 @@ def infer_triton(
     sequence: ShiftBatchSequence | RnPStreamSequence,
     postprocessors: list[Postprocessor],
     base_id: int,
+    output_shapes: dict[str, tuple[int, ...]],
     rate: float | None = None,
-    output_shapes: dict[str, tuple[int, ...]] = {"detection_statistic": ()},
 ) -> list[tuple[EventSet, EventSet, np.ndarray, np.ndarray | None]]:
     """
     Run inference on every stream of a sequence through a Triton server.
@@ -153,11 +180,12 @@ def infer_triton(
             List of N postprocessors, one per stream.
         base_id:
             Non-zero sequence ID of stream 0. Stream i uses base_id + i.
+        output_shapes:
+                A dictionary of output shapes and keys.
+                Use () for a 1d timeseries and (int,) for other shapes.
+                One key must be "detection_statistic"
         rate:
             Average number of requests per second, or None for no limit.
-        output_shapes:
-                A dictionary of output shapes and keys. Use () for a 1d timeseries and (int,) for other shapes.
-                Postprocessor assumes that one of the keys is "detection_statistic"
 
     Returns:
         A list of tuples, one tuple per shift. Each tuple holds
@@ -171,7 +199,7 @@ def infer_triton(
         len(sequence),
         sequence.stream_layout.batch_size,
         base_id,
-        output_shapes
+        output_shapes,
     )
     client.callback = triton_outputs
 
