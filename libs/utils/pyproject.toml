@@ -19,7 +19,7 @@ dependencies = [
 [project.optional-dependencies]
 torch = [
     "torch",
-    "ml4gw>=0.8.0",
+    "ml4gw>=0.8.0,<0.9",
     "h5py>=3.10,<4",
 ]
 
