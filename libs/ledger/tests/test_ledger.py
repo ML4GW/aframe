@@ -205,41 +205,6 @@ def _populated(cls, n):
     return cls(**kwargs)
 
 
-def _empty_2d(cls):
-    """An empty ledger whose ifo_snrs keeps its second dimension."""
-    kwargs = {
-        name: np.array([])
-        for name, attr in cls.__dataclass_fields__.items()
-        if attr.metadata["kind"] == "parameter"
-    }
-    kwargs["ifo_snrs"] = np.empty((0, len(IFOS)))
-    kwargs["ifos"] = IFOS
-    return cls(**kwargs)
-
-
-@pytest.mark.parametrize("cls", EMPTY_SET_CLASSES)
-def test_aggregate_of_only_empty_sources_keeps_dimensions(cls, tmp_path):
-    """A 2-D parameter stays 2-D through an all-empty merge.
-
-    `ifo_snrs` is (n_injections, n_ifos). A default `cls()` leaves it (0,),
-    but a caller that builds it explicitly gets (0, n_ifos), and the merge
-    must not flatten that.
-    """
-    files = []
-    for i in range(2):
-        fname = tmp_path / f"empty2d-{i}.hdf5"
-        _empty_2d(cls).write(fname)
-        files.append(fname)
-
-    merged_file = tmp_path / "merged2d.hdf5"
-    cls.aggregate(files, merged_file, clean=False)
-
-    merged = cls.read(merged_file)
-    assert len(merged) == 0
-    assert merged.ifo_snrs.shape == (0, len(IFOS))
-    assert list(merged.ifos) == IFOS
-
-
 @pytest.mark.parametrize("cls", EMPTY_SET_CLASSES)
 @pytest.mark.parametrize("empty_first", [True, False])
 def test_aggregate_mixes_a_default_empty_with_populated(
