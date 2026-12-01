@@ -50,6 +50,7 @@ class SupervisedTimeDomainResNet(ResNet1D, SupervisedArchitecture):
             norm_layer=norm_layer,
         )
 
+
 class SupervisedFrequencyDomainResNet(ResNet1D, SupervisedArchitecture):
     def __init__(
         self,
