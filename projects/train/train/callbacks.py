@@ -34,6 +34,17 @@ class WandbSaveConfig(pl.cli.SaveConfigCallback):
             wandb_logger.experiment.config.update(config)
 
 
+class EmbeddingExport(torch.nn.Module):
+    """Expose model embeddings as a separately exported forward graph."""
+
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+
+    def forward(self, *inputs):
+        return self.model.embed(*inputs)
+
+
 class ModelCheckpoint(pl.callbacks.ModelCheckpoint):
     def load_state_dict(self, state_dict):
         super().load_state_dict(state_dict)
@@ -79,22 +90,33 @@ class ModelCheckpoint(pl.callbacks.ModelCheckpoint):
 
         example = X if isinstance(X, tuple) else (X,)
         example = tuple(x.cpu() for x in example)
-        pl_module.model.eval()
-        # Dim.AUTO allows the batch size to be dynamic
+        model = pl_module.model.to("cpu")
+        model.eval()
+        # Dim.AUTO allows the batch size to be dynamic.
         dynamic_shapes = tuple({0: torch.export.Dim.AUTO} for _ in example)
         exported = torch.export.export(
-            pl_module.model.to("cpu"), example, dynamic_shapes=dynamic_shapes
+            model, example, dynamic_shapes=dynamic_shapes
         )
+
+        artifacts = {"model_exported.pt2": exported}
+        if callable(getattr(model, "embed", None)):
+            artifacts["embeddings_exported.pt2"] = torch.export.export(
+                EmbeddingExport(model).eval(),
+                example,
+                dynamic_shapes={"inputs": dynamic_shapes},
+            )
 
         save_dir = trainer.logger.save_dir
         if save_dir.startswith("s3://"):
             s3 = s3fs.S3FileSystem()
-            with s3.open(f"{save_dir}/model_exported.pt2", "wb") as f:
-                torch.export.save(exported, f)
+            for filename, artifact in artifacts.items():
+                with s3.open(f"{save_dir}/{filename}", "wb") as f:
+                    torch.export.save(artifact, f)
             s3.copy(self.best_model_path, f"{save_dir}/best.ckpt")
         else:
-            with open(os.path.join(save_dir, "model_exported.pt2"), "wb") as f:
-                torch.export.save(exported, f)
+            for filename, artifact in artifacts.items():
+                with open(os.path.join(save_dir, filename), "wb") as f:
+                    torch.export.save(artifact, f)
             shutil.copy(
                 self.best_model_path, os.path.join(save_dir, "best.ckpt")
             )
