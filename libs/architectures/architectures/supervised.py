@@ -52,10 +52,7 @@ class SupervisedTimeDomainResNet(ResNet1D, SupervisedArchitecture):
         
     def extract_embeddings(self, X: Tensor) -> Tensor:
         """Return pooled features before the detection head."""
-        X = self.maxpool(self.relu(self.bn1(self.conv1(X))))
-        for layer in self.residual_layers:
-            X = layer(X)
-        return torch.flatten(self.avgpool(X), 1)
+        return self.embed(X)
 
 class SupervisedFrequencyDomainResNet(ResNet1D, SupervisedArchitecture):
     def __init__(
