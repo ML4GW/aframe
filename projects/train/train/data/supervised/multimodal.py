@@ -19,10 +19,6 @@ class MultiModalSupervisedAframeDataset(SupervisedAframeDataset):
         X_fg = torch.stack(X_fg)
         X_fg_fft = torch.stack(X_fg_fft)
 
-        asds = psds**0.5
-        asds *= 1e23
-        asds = asds.float()
-
         return (X_bg, X_bg_fft), (X_fg, X_fg_fft)
 
     def compute_frequency_domain_data(self, X, psds):

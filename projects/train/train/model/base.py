@@ -1,5 +1,4 @@
 import logging
-import sys
 
 import lightning.pytorch as pl
 import torch
@@ -8,6 +7,7 @@ from architectures import Architecture
 from train.metrics import TimeSlideAUROC
 
 Tensor = torch.Tensor
+logger = logging.getLogger(__name__)
 
 
 class AframeBase(pl.LightningModule):
@@ -21,9 +21,8 @@ class AframeBase(pl.LightningModule):
         pct_lr_ramp:
             Fraction of number of training epochs over which
             learning rate will ramp up to its specified value
-        save_top_k_models:
-            Maximum number of best-performing model checkpoints
-            to keep during training
+        weight_decay:
+            AdamW weight decay
     """
 
     def __init__(
@@ -33,42 +32,13 @@ class AframeBase(pl.LightningModule):
         learning_rate: float,
         pct_lr_ramp: float,
         weight_decay: float = 0.0,
-        verbose: bool = False,
     ) -> None:
         super().__init__()
         # construct our model up front and record all
         # our hyperparameters to our logdir;
         self.model = arch
         self.metric = metric
-        self.verbose = verbose
-        self._logger = self.init_logging(verbose)
         self.save_hyperparameters(ignore=["arch", "metric"])
-
-    def init_logging(self, verbose):
-        log_format = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-        logging.basicConfig(
-            format=log_format,
-            level=logging.DEBUG if verbose else logging.INFO,
-            stream=sys.stdout,
-        )
-
-        world_size, rank = self.get_world_size_and_rank()
-        logger_name = self.__class__.__name__
-        if world_size > 1:
-            logger_name += f":{rank}"
-        return logging.getLogger(logger_name)
-
-    def get_world_size_and_rank(self) -> tuple[int, int]:
-        """
-        Name says it all, but generalizes to the case
-        where we aren't running distributed training.
-        """
-        if not torch.distributed.is_initialized():
-            return 1, 0
-        else:
-            world_size = torch.distributed.get_world_size()
-            rank = torch.distributed.get_rank()
-            return world_size, rank
 
     def forward(self, X: Tensor) -> Tensor:
         """
@@ -194,15 +164,12 @@ class AframeBase(pl.LightningModule):
         )
 
     def configure_optimizers(self):
-        if not torch.distributed.is_initialized():
-            world_size = 1
-        else:
-            world_size = torch.distributed.get_world_size()
+        world_size = self.trainer.world_size
 
         # scale lr by number of GPUs
         # https://arxiv.org/pdf/1706.02677.pdf
         lr = self.hparams.learning_rate * world_size
-        self._logger.info(f"Scaled lr by {world_size} to {lr}")
+        logger.info(f"Scaled lr by {world_size} to {lr}")
         optimizer = torch.optim.AdamW(
             self.model.parameters(), lr, weight_decay=self.hparams.weight_decay
         )
