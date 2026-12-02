@@ -2,7 +2,7 @@ import glob
 import logging
 import os
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 import h5py
@@ -172,7 +172,7 @@ class BaseAframeDataset(pl.LightningDataModule):
         fftlength: float | None = None,
         highpass: float | None = None,
         lowpass: float | None = None,
-        snr_sampler: TransformedDist | Callable[[int], Tensor] | None = None,
+        snr_sampler: TransformedDist | aug.SnrSampler | None = None,
         # validation args
         valid_stride: float | None = None,
         num_valid_views: int = 4,

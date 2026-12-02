@@ -98,8 +98,11 @@ class FrequencyDomainSupervisedAframeDataset(SupervisedAframeDataset):
         freqs = torch.fft.rfftfreq(
             X.shape[-1], 1 / self.hparams.sample_rate, device=self.device
         )
-        mask = freqs > self.hparams.highpass
-        mask *= freqs < self.hparams.lowpass
+        mask = torch.ones_like(freqs, dtype=torch.bool)
+        if self.hparams.highpass is not None:
+            mask &= freqs > self.hparams.highpass
+        if self.hparams.lowpass is not None:
+            mask &= freqs < self.hparams.lowpass
         X = torch.fft.rfft(X, dim=-1) / self.hparams.sample_rate
         X /= torch.sqrt(psd)
         X = X[..., mask]

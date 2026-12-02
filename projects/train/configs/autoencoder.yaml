@@ -7,7 +7,7 @@ model:
   init_args:
     # architecture
     arch:
-      class_path: train.architectures.autoencoder.ConvolutionalAutoencoder
+      class_path: architectures.autoencoder.ConvolutionalAutoencoder
       init_args:
         encode_channels: [16, 64, 256, 1024]
         kernel_size: 7
@@ -27,43 +27,80 @@ model:
     learning_rate: 0.000585
     pct_lr_ramp: 0.115
 data:
-  class_path: train.data.AutoencoderAframeDataset
+  class_path: train.data.autoencoder.AutoencoderAframeDataset
   init_args:
     # loading args
-    # data_dir:
+    # background_dir:
+    # waveforms_dir:
     # ifos:
 
-    # preprocessing args
+    # dataloading args
     batch_size: 512
-    kernel_length: 1.5
+    batches_per_epoch: 3700
+    num_files_per_batch: 10
+    # Used for loading waveforms from disk
+    chunks_per_epoch: 10
+    chunk_size: 10000
+
+    # preprocessing args
+    # kernel_length:
     psd_length: 8
-    fduration: 1
-    highpass: 32
-    lowpass: null
+    # fduration:
+    # highpass:
+    # lowpass:
     fftlength: null
 
     # augmentation args
-    snr_thresh: 4
-    max_snr: 100
-    snr_alpha: 3
-    trigger_pad: -0.75
-
+    # every sample gets a waveform, so there is no waveform_prob
+    left_pad: 0.25
+    right_pad: 0.05
+    snr_sampler:
+      class_path: ml4gw.distributions.PowerLaw
+      init_args:
+        minimum: 4
+        maximum: 100
+        index: -3
+    # See train.yaml for loading waveforms from disk vs generating them
+    waveform_sampler:
+      class_path: train.data.waveforms.WaveformLoader
+    # Extrinsic parameter distributions
+    dec:
+      class_path: ml4gw.distributions.Cosine
+    psi:
+      class_path: torch.distributions.Uniform
+      init_args:
+        low: 0
+        high: 3.14159
+        validate_args: false
+    phi:
+      class_path: torch.distributions.Uniform
+      init_args:
+        low: 0
+        high: 6.28318
+        validate_args: false
     # validation args
-    valid_frac: 0.25
     valid_stride: 0.5
     num_valid_views: 4
     valid_livetime: 86400
 trainer:
-  # by default, use a local CSV logger.
-  # Options in train task for using a
-  # wandb logger instead
   logger:
-    - class_path: lightning.pytorch.loggers.CSVLogger
+    class_path: lightning.pytorch.loggers.CSVLogger
+    init_args:
+      name: lightning_logs
+      flush_logs_every_n_steps: 10
+  callbacks:
+    # custom model checkpoint for saving and
+    # exporting best model at end of training
+    # that will be used for downstream export
+    - class_path: train.callbacks.ModelCheckpoint
       init_args:
-        # save_dir:
-        flush_logs_every_n_steps: 10
-  # devices:
-  # strategy: set to ddp if len(devices) > 1
+        monitor: "valid_auroc"
+        mode: "max"
+        save_top_k: 1
+        save_last: true
+        auto_insert_metric_name: false
+    - class_path: train.callbacks.SaveAugmentedBatch
+  # devices: set by the pipeline from train_gpus / train_num_gpus
   precision: 16-mixed
   accelerator: auto
   max_epochs: 100

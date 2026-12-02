@@ -38,7 +38,7 @@ class AutoencoderAframe(AframeBase):
         Build our Pearson correlation here since
         we won't know the sample rate up front.
         """
-        sample_rate = self.trainer.datamodule.sample_rate
+        sample_rate = self.trainer.datamodule.hparams.sample_rate
         shift = int(self.hparams.max_shift * sample_rate)
         self.pearson = ShiftedPearsonCorrelation(shift)
         self.pearson.to(self.device)
@@ -85,7 +85,9 @@ class AutoencoderAframe(AframeBase):
         # self.compute_loss_fn.
         return {"correlation": correlation}
 
-    def train_step(self, X):
+    def train_step(self, batch: tuple[Tensor, None]):
+        # the dataset's `inject` returns no labels
+        X, _ = batch
         X_hat = self(X)
         return self.get_losses(X, X_hat)
 

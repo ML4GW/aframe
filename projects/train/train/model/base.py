@@ -21,11 +21,6 @@ class AframeBase(pl.LightningModule):
         pct_lr_ramp:
             Fraction of number of training epochs over which
             learning rate will ramp up to its specified value
-        patience:
-            Number of epochs to wait for an increase in
-            validation AUROC before terminating training.
-            If left as `None`, will never terminate
-            training early
         save_top_k_models:
             Maximum number of best-performing model checkpoints
             to keep during training

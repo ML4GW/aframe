@@ -168,7 +168,9 @@ class SaveAugmentedBatch(Callback):
                         with h5py.File(f, "w") as h5file:
                             for i, x in enumerate(X):
                                 h5file[f"input_{i}"] = x.cpu().numpy()
-                            h5file["y"] = y.cpu().numpy()
+                            # unsupervised models have no labels
+                            if y is not None:
+                                h5file["y"] = y.cpu().numpy()
                         s3_file.write(f.getvalue())
 
                 with s3.open(f"{save_dir}/val_batch.hdf5", "wb") as s3_file:
@@ -184,7 +186,9 @@ class SaveAugmentedBatch(Callback):
                 with h5py.File(os.path.join(save_dir, "batch.hdf5"), "w") as f:
                     for i, x in enumerate(X):
                         f[f"input_{i}"] = x.cpu().numpy()
-                    f["y"] = y.cpu().numpy()
+                    # unsupervised models have no labels
+                    if y is not None:
+                        f["y"] = y.cpu().numpy()
 
                 with h5py.File(
                     os.path.join(save_dir, "val_batch.hdf5"), "w"
