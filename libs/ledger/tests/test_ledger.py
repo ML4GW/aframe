@@ -4,6 +4,10 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 from ledger import ledger
+from ledger.events import RecoveredInjectionSet
+from ledger.injections import (
+    InjectionParameterSet,
+)
 
 
 class TestInjectionSet:
@@ -183,3 +187,98 @@ class TestInjectionSet:
         assert (obj.ids == np.array([3, 2, 1])).all()
         assert obj.is_sorted_by("age")
         assert not obj.is_sorted_by("ids")
+
+
+IFOS = ["H1", "L1"]
+EMPTY_SET_CLASSES = [InjectionParameterSet]
+
+
+def _populated(cls, n):
+    values = np.arange(n, dtype=float)
+    kwargs = {
+        name: values.copy()
+        for name, attr in cls.__dataclass_fields__.items()
+        if attr.metadata["kind"] == "parameter"
+    }
+    kwargs["ifo_snrs"] = np.repeat(values[:, None], len(IFOS), axis=1)
+    kwargs["ifos"] = IFOS
+    return cls(**kwargs)
+
+
+@pytest.mark.parametrize("cls", EMPTY_SET_CLASSES)
+@pytest.mark.parametrize("empty_first", [True, False])
+def test_aggregate_mixes_a_default_empty_with_populated(
+    cls, empty_first, tmp_path
+):
+    """Regression guard: a default `cls()` beside real rows, either order.
+
+    A default empty has `ifo_snrs` of shape (0,) while a populated set has
+    (n, 2). If the empty one is allowed to create the dataset it fixes it at
+    one dimension and the populated write fails to broadcast. Both orders
+    work today and must keep working.
+    """
+    empty_file = tmp_path / "empty.hdf5"
+    cls().write(empty_file)
+    full_file = tmp_path / "full.hdf5"
+    _populated(cls, 2).write(full_file)
+
+    files = [empty_file, full_file] if empty_first else [full_file, empty_file]
+    merged_file = tmp_path / "mixed.hdf5"
+    cls.aggregate(files, merged_file, clean=False)
+
+    merged = cls.read(merged_file)
+    assert len(merged) == 2
+    assert merged.ifo_snrs.shape == (2, len(IFOS))
+
+
+def test_aggregate_of_empty_sets_missing_metadata(tmp_path):
+    """A source may omit metadata whose value is None.
+
+    `RecoveredInjectionSet()` writes no `sample_rate`, `duration` or
+    `right_pad` attribute. Merging such a source must skip what is absent
+    rather than raising `KeyError`.
+    """
+    files = []
+    for i in range(2):
+        fname = tmp_path / f"recovered-{i}.hdf5"
+        RecoveredInjectionSet().write(fname)
+        files.append(fname)
+
+    merged_file = tmp_path / "recovered-merged.hdf5"
+    RecoveredInjectionSet.aggregate(files, merged_file, clean=False)
+
+    merged = RecoveredInjectionSet.read(merged_file)
+    assert len(merged) == 0
+
+
+def test_aggregate_raises_when_a_populated_source_omits_metadata(tmp_path):
+    """Only an *empty* source is allowed to omit metadata.
+
+    The skip above is gated on `source_length == 0` deliberately. Ungated,
+    a populated source missing `duration` would inherit whatever the
+    previous source declared, silently attributing one campaign's metadata
+    to another's rows. Raising is the intended behaviour, so guard it.
+    """
+    values = np.arange(2, dtype=float)
+    kwargs = {
+        name: values.copy()
+        for name, attr in RecoveredInjectionSet.__dataclass_fields__.items()
+        if attr.metadata["kind"] == "parameter"
+    }
+    kwargs["ifo_snrs"] = np.repeat(values[:, None], len(IFOS), axis=1)
+    kwargs["ifos"] = IFOS
+    kwargs["num_injections"] = 2
+    # __post_init__ validates sample_rate but not duration or right_pad,
+    # so those stay None and are left off the file on write
+    kwargs["sample_rate"] = 128
+
+    files = []
+    for i in range(2):
+        fname = tmp_path / f"populated-{i}.hdf5"
+        RecoveredInjectionSet(**kwargs).write(fname)
+        files.append(fname)
+
+    with pytest.raises(KeyError, match="duration"):
+        RecoveredInjectionSet.aggregate(
+            files, tmp_path / "populated-merged.hdf5", clean=False
+        )

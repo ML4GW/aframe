@@ -61,6 +61,12 @@ waveform_approximant: IMRPhenomPv2
 right_pad: 2.0                                   # seconds
 seed: 1122
 
+# Waveform family: cbc or ringdown. Selects the generator and the ledger
+# classes every stage writes and reads. `aframe-init snakemake --preset
+# ringdown` sets it along with the parameters a ringdown run needs.
+# Shared by every population, since training has one waveform_sampler.
+waveform_type: cbc
+
 # --- Training waveforms ------------------------------------------------------
 num_training_signals: 100000
 # Pre-generate training waveforms to disk instead of sampling them
@@ -91,7 +97,8 @@ num_validation_jobs: 200
 
 # --- Populations -------------------------------------------------------------
 # The waveform settings above (prior through num_validation_jobs, except
-# pregenerate_training_waveforms), and mass_combos under Plots, are the defaults
+# waveform_type and pregenerate_training_waveforms), and mass_combos,
+# remnant_mass_combos and remnant_mass_sigma under Plots, are the defaults
 # of every population. A population lists only the ones it changes, e.g.
 
 #   populations:
@@ -106,8 +113,8 @@ num_validation_jobs: 200
 
 # Each active population gets its own waveforms, inference foreground and
 # sensitive volume, against a shared background. right_pad, seed, jitter,
-# highpass, lowpass, sample_rate and pregenerate_training_waveforms are
-# shared by every population.
+# highpass, lowpass, sample_rate, waveform_type and
+# pregenerate_training_waveforms are shared by every population.
 
 populations:
   bbh: {}
@@ -204,6 +211,13 @@ mass_combos:
   - [20, 10]
 
 dt: null  # recovery time delta in seconds (null to disable)
+# Ringdown runs only: median source-frame remnant masses (Msun) of the
+# log normal targets, one panel each, and the standard deviation of log
+# remnant mass (dimensionless). At sigma = 0.1 the ringdown prior's
+# support coverage of these is 1.0000, 0.9999, 0.9884 and 0.9573, all
+# above the 0.95 warning floor; a 250 Msun target covers only 0.528.
+remnant_mass_combos: [40, 80, 120, 150]
+remnant_mass_sigma: 0.1
 
 # Data-quality veto categories to apply before computing sensitive volume.
 # Empty or null to apply none.

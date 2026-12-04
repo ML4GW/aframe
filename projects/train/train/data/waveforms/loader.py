@@ -3,11 +3,15 @@ import math
 import warnings
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Literal
 
 import h5py
 import numpy as np
 import torch
-from ledger.injections import WaveformPolarizationSet
+from ledger.injections import (
+    RingdownWaveformPolarizationSet,
+    WaveformPolarizationSet,
+)
 
 from .sampler import WaveformSampler, check_waveform_files
 
@@ -30,12 +34,22 @@ class WaveformLoader(WaveformSampler):
         self,
         *args,
         training_waveform_files: list[Path],
+        waveform_type: Literal["cbc", "ringdown"] = "cbc",
         **kwargs,
     ) -> None:
-        super().__init__(*args, **kwargs)
+        # the base class reads the validation files inside
+        # __init__, so the type has to reach it as an argument
+        super().__init__(*args, waveform_type=waveform_type, **kwargs)
         self.training_waveform_files = list(training_waveform_files)
+
+        waveform_set_classes = {
+            "cbc": WaveformPolarizationSet,
+            "ringdown": RingdownWaveformPolarizationSet,
+        }
+        waveform_set_cls = waveform_set_classes[waveform_type]
+
         right_pad, _ = check_waveform_files(
-            self.training_waveform_files, WaveformPolarizationSet
+            self.training_waveform_files, waveform_set_cls
         )
 
         if right_pad != self.right_pad:

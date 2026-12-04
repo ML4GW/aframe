@@ -2,7 +2,15 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
-from ledger.injections import BilbyParameterSet, _WaveformGenerator
+from ledger.injections import (
+    BilbyParameterSet,
+    RingdownInterferometerResponseSet,
+    RingdownWaveformPolarizationSet,
+    RingdownWaveformSet,
+    WaveformSet,
+    _WaveformGenerator,
+    waveform_class_factory,
+)
 
 
 @pytest.fixture
@@ -47,6 +55,41 @@ def test_parameter_conversion(bilby_param_set, reference_frequency):
         np.allclose(
             getattr(bilby_param_set, key), getattr(new_params, key), rtol=1e-16
         )
+
+
+class TestRingdownWaveformPolarizationSet:
+    @pytest.fixture
+    def ringdown_waveforms(self):
+        num_waveforms = 2
+        sample_rate = 128
+        duration = 1
+        waveform_size = int(sample_rate * duration)
+        return RingdownWaveformPolarizationSet(
+            frequency=np.array([20, 30]),
+            quality=np.array([10, 15]),
+            epsilon=np.array([0.01, 0.02]),
+            phase=np.array([0, np.pi / 4]),
+            inclination=np.array([np.pi / 3, np.pi / 2]),
+            distance=np.array([100, 200]),
+            ra=np.array([0.1, 0.2]),
+            dec=np.array([-0.1, 0.1]),
+            psi=np.array([0.3, 0.4]),
+            cross=np.ones((num_waveforms, waveform_size)),
+            plus=2 * np.ones((num_waveforms, waveform_size)),
+            sample_rate=sample_rate,
+            duration=duration,
+            right_pad=0.5,
+            num_injections=num_waveforms,
+        )
+
+    def test_waveforms(self, ringdown_waveforms):
+        waveforms = ringdown_waveforms.get_waveforms()
+
+        assert len(ringdown_waveforms) == 2
+        assert ringdown_waveforms.waveform_duration == 1
+        assert waveforms.shape == (2, 2, 128)
+        np.testing.assert_array_equal(waveforms[:, 0], 1)
+        np.testing.assert_array_equal(waveforms[:, 1], 2)
 
 
 class TestWaveformGenerator:
@@ -322,3 +365,210 @@ class TestLigoResponseSet:
 
             if i == 4:
                 assert wave_end == (x.shape[-1] + sample_rate)
+
+
+def test_mismatched_waveform_classes_fail_loudly(tmp_path):
+    """Reading a file with the wrong ledger class must raise, not mis-load.
+
+    The validation consumer adds waveform channels straight onto detector
+    background, so a partial or mis-channelled load would corrupt training
+    silently. Every declared field is looked up by name at read time, so a
+    mismatch raises instead.
+    """
+    num, sample_rate, duration = 2, 128, 1
+    size = int(sample_rate * duration)
+    params = {
+        "frequency": np.array([200.0, 300.0]),
+        "quality": np.array([10.0, 15.0]),
+        "epsilon": np.array([0.01, 0.02]),
+        "phase": np.array([0.0, 0.5]),
+        "inclination": np.array([0.3, 0.7]),
+        "distance": np.array([100.0, 200.0]),
+        "ra": np.array([0.1, 0.2]),
+        "dec": np.array([-0.1, 0.1]),
+        "psi": np.array([0.3, 0.4]),
+    }
+    meta = {
+        "sample_rate": sample_rate,
+        "duration": duration,
+        "right_pad": 0.5,
+        "num_injections": num,
+    }
+
+    polarizations = RingdownWaveformPolarizationSet(
+        **params,
+        cross=np.ones((num, size)),
+        plus=2 * np.ones((num, size)),
+        **meta,
+    )
+    polarization_file = tmp_path / "polarizations.hdf5"
+    polarizations.write(polarization_file)
+
+    ringdown_cls = waveform_class_factory(
+        ["h1", "l1"], RingdownWaveformSet, "IfoRingdownWaveformSet"
+    )
+    per_ifo = ringdown_cls(
+        **params,
+        snr=np.array([8.0, 12.0]),
+        ifo_snrs=np.array([[6.0, 5.0], [9.0, 8.0]]),
+        ifos=["h1", "l1"],
+        h1=np.ones((num, size)),
+        l1=2 * np.ones((num, size)),
+        **meta,
+    )
+    per_ifo_file = tmp_path / "per_ifo.hdf5"
+    per_ifo.write(per_ifo_file)
+
+    # a training-style cross/plus file is not a validation file
+    with pytest.raises(ValueError, match="no dataset"):
+        ringdown_cls.read(polarization_file)
+
+    # and vice versa
+    with pytest.raises(ValueError, match="no dataset"):
+        RingdownWaveformPolarizationSet.read(per_ifo_file)
+
+    # nor is a ringdown validation file readable as a CBC one
+    cbc_cls = waveform_class_factory(
+        ["h1", "l1"], WaveformSet, "IfoWaveformSet"
+    )
+    with pytest.raises(ValueError, match="no dataset"):
+        cbc_cls.read(per_ifo_file)
+
+
+RINGDOWN_RESPONSE_SET_FIELDS = [
+    "frequency",
+    "quality",
+    "epsilon",
+    "phase",
+    "inclination",
+    "distance",
+    "ra",
+    "dec",
+    "psi",
+    "snr",
+    "ifo_snrs",
+    "ifos",
+    "sample_rate",
+    "duration",
+    "right_pad",
+    "num_injections",
+    "injection_time",
+    "shift",
+]
+
+
+class TestRingdownResponseSet:
+    """The ringdown counterpart of TestLigoResponseSet.
+
+    Only covers what differs, the parameter schema. The timing and
+    injection methods are inherited from ResponseSetBase, which
+    TestLigoResponseSet exercises.
+    """
+
+    @pytest.fixture
+    def ringdown_response_cls(self):
+        return waveform_class_factory(
+            ["h1", "l1"],
+            RingdownInterferometerResponseSet,
+            cls_name="LigoRingdownResponseSet",
+        )
+
+    def test_field_order(self, ringdown_response_cls):
+        assert list(ringdown_response_cls.__dataclass_fields__) == (
+            RINGDOWN_RESPONSE_SET_FIELDS + ["h1", "l1"]
+        )
+
+
+class TestRingdownRemnantProperties:
+    @pytest.fixture
+    def params(self):
+        from ledger.injections import RingdownParameterSet
+
+        n = 3
+        return RingdownParameterSet(
+            frequency=np.array([150.0, 300.0, 600.0]),
+            quality=np.array([10.0, 14.0, 18.0]),
+            epsilon=np.full(n, 0.05),
+            phase=np.zeros(n),
+            inclination=np.zeros(n),
+            distance=np.array([100.0, 500.0, 1000.0]),
+            ra=np.zeros(n),
+            dec=np.zeros(n),
+            psi=np.zeros(n),
+        )
+
+    def test_remnant_mass_known_values(self, params):
+        # the fits in ml4gw.waveforms.adhoc.Ringdown inverted, in Msun
+        np.testing.assert_allclose(
+            params.remnant_mass,
+            np.array([169.0, 89.16, 46.01]),
+            rtol=1e-3,
+        )
+
+    def test_roundtrip_mass_spin_to_frequency_quality(self, params):
+        from ledger.injections import MSUN, C, G
+
+        m, chi = params.remnant_mass, params.remnant_spin
+        q = 2 * (1 - chi) ** -0.45
+        f = (
+            (1 / (2 * np.pi))
+            * (C**3 / (G * m * MSUN))
+            * (1 - 0.63 * (1 - chi) ** 0.3)
+        )
+        np.testing.assert_allclose(q, params.quality, rtol=1e-10)
+        np.testing.assert_allclose(f, params.frequency, rtol=1e-10)
+
+    def test_redshift_across_the_prior_range(self):
+        from astropy.cosmology import z_at_value
+        from astropy.units import Mpc
+        from ledger.injections import RingdownParameterSet
+        from utils.cosmology import DEFAULT_COSMOLOGY
+
+        # ringdown_prior draws distance from 100 Mpc to 20 Gpc
+        distance = np.concatenate(
+            [[100.0, 20000.0], np.random.default_rng(0).uniform(100, 2e4, 200)]
+        )
+        n = len(distance)
+        params = RingdownParameterSet(
+            frequency=np.full(n, 150.0),
+            quality=np.full(n, 10.0),
+            epsilon=np.full(n, 0.05),
+            phase=np.zeros(n),
+            inclination=np.zeros(n),
+            distance=distance,
+            ra=np.zeros(n),
+            dec=np.zeros(n),
+            psi=np.zeros(n),
+        )
+        expected = z_at_value(
+            DEFAULT_COSMOLOGY.luminosity_distance, distance * Mpc
+        ).value
+        np.testing.assert_allclose(params.redshift, expected, rtol=1e-6)
+
+    def test_properties_survive_append(self, params):
+        from ledger.injections import RingdownParameterSet
+
+        _ = params.remnant_mass_source  # force one evaluation first
+        params.append(
+            RingdownParameterSet(
+                frequency=np.array([200.0]),
+                quality=np.array([12.0]),
+                epsilon=np.array([0.05]),
+                phase=np.array([0.0]),
+                inclination=np.array([0.0]),
+                distance=np.array([300.0]),
+                ra=np.array([0.0]),
+                dec=np.array([0.0]),
+                psi=np.array([0.0]),
+            )
+        )
+        assert len(params.remnant_mass_source) == 4
+        assert len(params.redshift) == 4
+
+    def test_redshift_empty_ledger(self):
+        from ledger.injections import RingdownParameterSet
+
+        empty = RingdownParameterSet()
+        redshift = empty.redshift
+        assert redshift.shape == (0,)
+        assert redshift.dtype == np.float64

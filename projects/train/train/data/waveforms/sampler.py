@@ -1,9 +1,14 @@
 from pathlib import Path
+from typing import Literal
 
 import h5py
 import numpy as np
 import torch
-from ledger.injections import WaveformSet, waveform_class_factory
+from ledger.injections import (
+    RingdownWaveformSet,
+    WaveformSet,
+    waveform_class_factory,
+)
 from utils import x_per_y
 
 Distribution = torch.distributions.Distribution
@@ -41,6 +46,9 @@ class WaveformSampler(torch.nn.Module):
         val_waveform_files:
             Paths to the validation waveform files, e.g. one per
             population. See `check_waveform_files`.
+        waveform_type:
+            Family of waveform stored in the validation files,
+            which decides the ledger class used to read them.
     """
 
     def __init__(
@@ -49,11 +57,13 @@ class WaveformSampler(torch.nn.Module):
         ifos: list[str],
         sample_rate: float,
         val_waveform_files: list[Path],
+        waveform_type: Literal["cbc", "ringdown"] = "cbc",
         **kwargs,
     ) -> None:
         super().__init__(*args, **kwargs)
         self.ifos = ifos
         self.sample_rate = sample_rate
+        self.waveform_type = waveform_type
         self.val_waveform_files = list(val_waveform_files)
         self.right_pad, self.val_waveform_size = check_waveform_files(
             self.val_waveform_files, self.waveform_set_cls
@@ -61,9 +71,14 @@ class WaveformSampler(torch.nn.Module):
 
     @property
     def waveform_set_cls(self):
+        base_cls = (
+            RingdownWaveformSet
+            if self.waveform_type == "ringdown"
+            else WaveformSet
+        )
         cls = waveform_class_factory(
             self.ifos,
-            WaveformSet,
+            base_cls,
             "WaveformSet",
         )
         return cls
