@@ -245,8 +245,6 @@ class TestRingdownRecoveredInjectionSet:
         times = np.concatenate((times, times))
         shifts = np.array([0] * 3 + [1] * 3)
 
-        # duration and right_pad are required: aggregate() raises
-        # KeyError on a populated source that omits metadata
         params = {
             "injection_time": times,
             "shift": shifts,
