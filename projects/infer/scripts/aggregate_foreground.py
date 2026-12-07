@@ -9,7 +9,8 @@ The `snakemake` object is injected by snakemake.
 import json
 import sys
 
-from ledger.events import EventSet, get_recovered_cls
+from ledger.events import EventSet
+from ledger.families import FAMILIES
 
 sys.stdout = sys.stderr = open(snakemake.log[0], "w", buffering=1)
 
@@ -17,7 +18,7 @@ sys.stdout = sys.stderr = open(snakemake.log[0], "w", buffering=1)
 foreground_cls = (
     EventSet
     if snakemake.params.analysis_type == "rnp"
-    else get_recovered_cls(snakemake.params.waveform_type)
+    else FAMILIES[snakemake.params.waveform_type].recovered
 )
 
 # The groups' row counts from their metadata, which saves opening every

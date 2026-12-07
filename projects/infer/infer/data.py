@@ -5,10 +5,9 @@ from pathlib import Path
 import h5py
 import numpy as np
 from gwpy.timeseries import TimeSeriesDict
-from ledger.events import EventSet, get_recovered_cls
+from ledger.events import EventSet
+from ledger.families import FAMILIES
 from ledger.injections import (
-    InterferometerResponseSet,
-    RingdownInterferometerResponseSet,
     waveform_class_factory,
 )
 from utils.streaming import StreamLayout
@@ -27,12 +26,9 @@ FNAME_RE = re.compile(FNAME_PATTERN)
 
 
 def response_set_cls_for(ifos, waveform_type):
-    """The response set class a campaign of this family was written with."""
-    base_cls = (
-        RingdownInterferometerResponseSet
-        if waveform_type == "ringdown"
-        else InterferometerResponseSet
-    )
+    """Return the response set class for these detectors and this waveform
+    family."""
+    base_cls = FAMILIES[waveform_type].responses
     return waveform_class_factory(ifos, base_cls, "ResponseSet")
 
 
@@ -211,7 +207,7 @@ class ShiftBatchSequence:
     def recover(self, foreground: EventSet, index: int):
         """Match the foreground events of the shift at `index` to its
         injections"""
-        cls = get_recovered_cls(self.waveform_type)
+        cls = FAMILIES[self.waveform_type].recovered
         return cls.recover(foreground, self.injection_sets[index])
 
     @property

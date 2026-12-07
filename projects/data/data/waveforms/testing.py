@@ -6,9 +6,8 @@ from typing import Literal
 import data.waveforms.utils as utils
 import numpy as np
 from data.waveforms.rejection import rejection_sample
+from ledger.families import FAMILIES
 from ledger.injections import (
-    InterferometerResponseSet,
-    RingdownInterferometerResponseSet,
     waveform_class_factory,
 )
 
@@ -166,12 +165,8 @@ def testing_waveforms(
         waveform_type=waveform_type,
     )
 
-    # create the ResponseSet dataclass based on the ifos and waveform family
-    base_cls = (
-        RingdownInterferometerResponseSet
-        if waveform_type == "ringdown"
-        else InterferometerResponseSet
-    )
+    # Build the ResponseSet class for these detectors and this waveform family.
+    base_cls = FAMILIES[waveform_type].responses
     ResponseSet = waveform_class_factory(
         ifos,
         base_cls,

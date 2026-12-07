@@ -294,10 +294,3 @@ class RingdownRecoveredInjectionSet(
 
     Differs only in which parameter schema it carries.
     """
-
-
-def get_recovered_cls(waveform_type):
-    """The recovered-injection class for a waveform family."""
-    if waveform_type == "ringdown":
-        return RingdownRecoveredInjectionSet
-    return RecoveredInjectionSet

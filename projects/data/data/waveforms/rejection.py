@@ -8,6 +8,7 @@ import torch
 from bilby.core.utils import random as bilby_random
 from data.waveforms.ringdown import generate_ringdown
 from data.waveforms.utils import convert_to_detector_frame, load_psds
+from ledger.families import FAMILIES
 from ledger.injections import (
     BilbyParameterSet,
     InjectionParameterSet,
@@ -42,13 +43,9 @@ def rejection_sample(
     if seed is not None:
         bilby_random.seed(seed)
 
-    # rejected samples are recorded as the parameters we drew, so the
-    # ledger class depends on which waveform family we sampled from
-    rejected_cls = (
-        RingdownInjectionParameterSet
-        if waveform_type == "ringdown"
-        else InjectionParameterSet
-    )
+    # Rejected samples are stored as the parameters we drew, so we use the
+    # parameter class of the waveform family being sampled.
+    rejected_cls = FAMILIES[waveform_type].parameters
 
     # get the detector tensors and vertices
     # for projecting our waveforms

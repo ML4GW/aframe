@@ -23,7 +23,8 @@ from typing import Literal
 import h5py
 import jsonargparse
 import torch
-from ledger.events import EventSet, get_recovered_cls
+from ledger.events import EventSet
+from ledger.families import FAMILIES
 from utils.logging import configure_logging
 
 from infer.aggregate import merge_timeseries, write_timeseries
@@ -210,7 +211,7 @@ def _merge_group(cfg, branches, scratch):
     foreground_cls = (
         EventSet
         if cfg.analysis_type == "rnp"
-        else get_recovered_cls(cfg.waveform_type)
+        else FAMILIES[cfg.waveform_type].recovered
     )
 
     event_sets = {
