@@ -5,25 +5,23 @@ from train.data.supervised.supervised import SupervisedAframeDataset
 
 class MultiModalSupervisedAframeDataset(SupervisedAframeDataset):
     def build_val_batches(self, background, signals):
-        X_bg, X_inj, psds = super().build_val_batches(background, signals)
-        X_bg = self.whitener(X_bg, psds)
-        X_bg_fft = self.compute_frequency_domain_data(X_bg, psds)
+        X_bg, X_inj, asds = super().build_val_batches(background, signals)
+        X_bg = self.whitener(X_bg, asds)
+        X_bg_fft = self.compute_frequency_domain_data(X_bg, asds)
         # whiten each view of injections
         X_fg = []
         X_fg_fft = []
         for inj in X_inj:
-            inj = self.whitener(inj, psds)
+            inj = self.whitener(inj, asds)
             X_fg.append(inj)
-            X_fg_fft.append(self.compute_frequency_domain_data(inj, psds))
+            X_fg_fft.append(self.compute_frequency_domain_data(inj, asds))
 
         X_fg = torch.stack(X_fg)
         X_fg_fft = torch.stack(X_fg_fft)
 
         return (X_bg, X_bg_fft), (X_fg, X_fg_fft)
 
-    def compute_frequency_domain_data(self, X, psds):
-        asds = psds**0.5
-
+    def compute_frequency_domain_data(self, X, asds):
         freqs = torch.fft.rfftfreq(X.shape[-1], d=1 / self.hparams.sample_rate)
         num_freqs = len(freqs)
 
@@ -50,8 +48,8 @@ class MultiModalSupervisedAframeDataset(SupervisedAframeDataset):
         return X_fft
 
     def inject(self, X, waveforms=None):
-        X, y, psds = super().inject(X, waveforms)
-        X = self.whitener(X, psds)
-        X_fft = self.compute_frequency_domain_data(X, psds)
+        X, y, asds = super().inject(X, waveforms)
+        X = self.whitener(X, asds)
+        X_fft = self.compute_frequency_domain_data(X, asds)
 
         return (X, X_fft), y

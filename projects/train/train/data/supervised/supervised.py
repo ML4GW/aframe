@@ -48,7 +48,7 @@ class SupervisedAframeDataset(BaseAframeDataset):
                 "if waveforms are being loaded from disk, got None"
             )
 
-        X, psds = self.psd_estimator(X)
+        X, asds = self.asd_estimator(X)
         X = self.inverter(X)
         X = self.reverser(X)
         # sample enough waveforms to do true injections,
@@ -75,7 +75,7 @@ class SupervisedAframeDataset(BaseAframeDataset):
 
         snrs = self.snr_sampler.sample((mask.sum().item(),)).to(X.device)
         responses = self.projector(
-            dec, psi, phi, snrs, psds[mask], cross=hc, plus=hp
+            dec, psi, phi, snrs, asds[mask], cross=hc, plus=hp
         )
         # If we're loading waveforms from disk, we'll have sliced
         # the waveforms already in `on_before_batch_transfer`
@@ -104,4 +104,4 @@ class SupervisedAframeDataset(BaseAframeDataset):
         y = torch.zeros((X.size(0), 1), device=X.device)
         y[mask] += 1
 
-        return X, y, psds
+        return X, y, asds

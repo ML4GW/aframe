@@ -84,36 +84,36 @@ class SnrRescaler(torch.nn.Module):
     def forward(
         self,
         responses: gw.WaveformTensor,
-        psds: torch.Tensor,
+        asds: torch.Tensor,
         target_snrs: BatchTensor | float | None,
     ) -> gw.WaveformTensor:
-        # we can either specify one PSD for all batch
-        # elements, or a PSD for each batch element
-        if psds.ndim > 2 and len(psds) != len(responses):
+        # we can either specify one ASD for all batch
+        # elements, or an ASD for each batch element
+        if asds.ndim > 2 and len(asds) != len(responses):
             raise ValueError(
-                "Background PSDs must either be two dimensional "
-                "or have a PSD specified for every element in the "
-                f"batch. Expected {len(responses)}, found {len(psds)}"
+                "Background ASDs must either be two dimensional "
+                "or have an ASD specified for every element in the "
+                f"batch. Expected {len(responses)}, found {len(asds)}"
             )
 
-        # interpolate the number of PSD frequency bins down
+        # interpolate the number of ASD frequency bins down
         # to the value expected by the shape of the waveforms
         num_freqs = responses.size(-1) // 2 + 1
-        if psds.size(-1) != num_freqs:
-            if psds.ndim == 2:
-                psds = psds[None]
+        if asds.size(-1) != num_freqs:
+            if asds.ndim == 2:
+                asds = asds[None]
                 reshape = True
             else:
                 reshape = False
 
-            psds = torch.nn.functional.interpolate(psds, size=(num_freqs,))
+            asds = torch.nn.functional.interpolate(asds, size=(num_freqs,))
             if reshape:
-                psds = psds.view(-1, num_freqs)
+                asds = asds.view(-1, num_freqs)
 
         # compute the SNRs of the existing signals
         snrs = gw.compute_network_snr(
             responses,
-            psds,
+            asds,
             self.sample_rate,
             self.highpass,
             self.lowpass,
@@ -212,7 +212,7 @@ class WaveformProjector(torch.nn.Module):
         psi: torch.Tensor,
         phi: torch.Tensor,
         snrs: torch.Tensor | float | None = None,
-        psds: torch.Tensor | None = None,
+        asds: torch.Tensor | None = None,
         **polarizations: torch.Tensor,
     ) -> torch.Tensor:
         responses = gw.compute_observed_strain(
@@ -225,9 +225,9 @@ class WaveformProjector(torch.nn.Module):
             **polarizations,
         )
         if snrs is not None:
-            if psds is None:
+            if asds is None:
                 raise ValueError(
-                    "Must specify background PSDs if projecting to target SNR"
+                    "Must specify background ASDs if projecting to target SNR"
                 )
-            responses = self.rescaler(responses, psds, snrs)
+            responses = self.rescaler(responses, asds, snrs)
         return responses

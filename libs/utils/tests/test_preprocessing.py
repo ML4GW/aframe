@@ -4,10 +4,10 @@ import torch.nn.functional as F
 from ml4gw.transforms import Heterodyne
 from utils.augmentation import HeterodyneAugmentor
 from utils.preprocessing import (
+    AsdEstimator,
     BackgroundSnapshotter,
     BatchWhitener,
     MultiModalPreprocessor,
-    PsdEstimator,
     TimeSpectrogramPreprocessor,
 )
 
@@ -15,7 +15,7 @@ from utils.preprocessing import (
 class TestBackgroundSnapshotter:
     """Test suite for BackgroundSnapshotter module."""
 
-    psd_length = 64
+    asd_length = 64
     kernel_length = 8
     fduration = 1
     sample_rate = 2048
@@ -23,7 +23,7 @@ class TestBackgroundSnapshotter:
 
     def test_initialization(self):
         snapshotter = BackgroundSnapshotter(
-            psd_length=self.psd_length,
+            asd_length=self.asd_length,
             kernel_length=self.kernel_length,
             fduration=self.fduration,
             sample_rate=self.sample_rate,
@@ -31,7 +31,7 @@ class TestBackgroundSnapshotter:
         )
         assert snapshotter.state_size == int(
             (
-                self.psd_length
+                self.asd_length
                 + self.kernel_length
                 + self.fduration
                 - 1 / self.inference_sampling_rate
@@ -41,7 +41,7 @@ class TestBackgroundSnapshotter:
 
     def test_forward_shape(self):
         snapshotter = BackgroundSnapshotter(
-            psd_length=self.psd_length,
+            asd_length=self.asd_length,
             kernel_length=self.kernel_length,
             fduration=self.fduration,
             sample_rate=self.sample_rate,
@@ -66,7 +66,7 @@ class TestBackgroundSnapshotter:
 
     def test_snapshot_output_values(self):
         snapshotter = BackgroundSnapshotter(
-            psd_length=self.psd_length,
+            asd_length=self.asd_length,
             kernel_length=self.kernel_length,
             fduration=self.fduration,
             sample_rate=self.sample_rate,
@@ -82,15 +82,15 @@ class TestBackgroundSnapshotter:
         assert torch.allclose(new_snap, update)
 
 
-class TestPsdEstimator:
-    """Test suite for PsdEstimator module."""
+class TestAsdEstimator:
+    """Test suite for AsdEstimator module."""
 
     length = 8
     sample_rate = 2048
     fftlength = 2
 
     def test_initialization(self):
-        estimator = PsdEstimator(
+        estimator = AsdEstimator(
             length=self.length,
             sample_rate=self.sample_rate,
             fftlength=self.fftlength,
@@ -98,34 +98,34 @@ class TestPsdEstimator:
         assert estimator.size == self.length * self.sample_rate
 
     def test_forward_shape(self):
-        psd_length = 64
-        estimator = PsdEstimator(
+        asd_length = 64
+        estimator = AsdEstimator(
             length=self.length,
             sample_rate=self.sample_rate,
             fftlength=self.fftlength,
         )
 
-        x = torch.randn(2, (psd_length + self.length) * self.sample_rate)
-        x, psds = estimator(x)
+        x = torch.randn(2, (asd_length + self.length) * self.sample_rate)
+        x, asds = estimator(x)
 
         assert x.shape == (2, estimator.size)
-        assert psds.shape == (2, self.fftlength * self.sample_rate // 2 + 1)
+        assert asds.shape == (2, self.fftlength * self.sample_rate // 2 + 1)
 
     def test_foreground_background_mode(self):
-        psd_length = 64
-        estimator = PsdEstimator(
+        asd_length = 64
+        estimator = AsdEstimator(
             length=self.length,
             sample_rate=self.sample_rate,
             fftlength=self.fftlength,
         )
         background = torch.randn(
-            1, 2, (psd_length + self.length) * self.sample_rate
+            1, 2, (asd_length + self.length) * self.sample_rate
         )
         foreground = torch.ones(
-            1, 2, (psd_length + self.length) * self.sample_rate
+            1, 2, (asd_length + self.length) * self.sample_rate
         )
         x = torch.concat([background, foreground], dim=0)
-        x, psds = estimator(x)
+        x, asds = estimator(x)
 
         assert torch.allclose(x[1], foreground[..., -estimator.size :])
 
@@ -153,7 +153,7 @@ class TestBatchWhitener:
         assert whitener.stride_size == int(
             self.sample_rate / self.inference_sampling_rate
         )
-        assert whitener.psd_estimator is not None
+        assert whitener.asd_estimator is not None
         assert whitener.whitener is not None
 
     def test_forward_shape(self):
@@ -408,7 +408,7 @@ class TestMultiModalPreprocessor:
             self.sample_rate / self.inference_sampling_rate
         )
         assert preprocessor.freq_mask is not None
-        assert preprocessor.psd_estimator is not None
+        assert preprocessor.asd_estimator is not None
         assert preprocessor.whitener is not None
 
     def test_frequency_mask_creation(self):
@@ -491,7 +491,7 @@ class TestTimeSpectrogramPreprocessor:
         assert preprocessor.stride_size == int(
             self.sample_rate / self.inference_sampling_rate
         )
-        assert preprocessor.psd_estimator is not None
+        assert preprocessor.asd_estimator is not None
         assert preprocessor.whitener is not None
         assert preprocessor.decimator is not None
         assert preprocessor.qtransform is not None

@@ -60,7 +60,7 @@ class LocalInferenceClient:
         weights: str,
         backend: str = "export",
         aoti_path: str | None = None,
-        psd_length: float = 64.0,
+        asd_length: float = 64.0,
         kernel_length: float = 1.5,
         fduration: float = 1.0,
         sample_rate: float = 2048.0,
@@ -74,7 +74,7 @@ class LocalInferenceClient:
         self.device = device
         self.model = build_model(weights, backend, device, aoti_path)
         self.snapshotter = BackgroundSnapshotter(
-            psd_length=psd_length,
+            asd_length=asd_length,
             kernel_length=kernel_length,
             fduration=fduration,
             sample_rate=sample_rate,
@@ -102,7 +102,7 @@ class LocalInferenceClient:
         self._stream_state = None
 
     def infer_streams(
-        self, update: np.ndarray, psd_source: list[int]
+        self, update: np.ndarray, asd_source: list[int]
     ) -> np.ndarray:
         """
         Send a batch update with several streams through the model.
@@ -110,9 +110,9 @@ class LocalInferenceClient:
         Args:
             update:
                 The new samples for this step, of shape `(N, C, step)`.
-            psd_source:
+            asd_source:
                 `N` indices. The `i`th stream of `update` is whitened by
-                the PSD of stream `psd_source[i]`.
+                the ASD of stream `asd_source[i]`.
 
         Returns:
             Array of model outputs with shape `(N, batch_size)`.
@@ -134,19 +134,19 @@ class LocalInferenceClient:
             full, state = self.snapshotter(x, self._stream_state)
             self._stream_state = state
 
-            # Do the splitting, PSD estimation, and whitening manually, as
+            # Do the splitting, ASD estimation, and whitening manually, as
             # opposed to using the BatchWhitener, to avoid the logic in the
-            # PsdEstimator that says that a batch of exactly two means that
+            # AsdEstimator that says that a batch of exactly two means that
             # the data from the second batch element should be whitened with
-            # the PSD from the first batch element.
-            size = self.whitener.psd_estimator.size
-            psd_part, data = torch.split(
+            # the ASD from the first batch element.
+            size = self.whitener.asd_estimator.size
+            asd_part, data = torch.split(
                 full, [full.shape[-1] - size, size], dim=-1
             )
-            psds = self.whitener.psd_estimator.spectral_density(
-                psd_part[psd_source].double()
+            asds = self.whitener.asd_estimator.spectral_density(
+                asd_part[asd_source].double()
             )
-            whitened = self.whitener.whitener(data.double(), psds)
+            whitened = self.whitener.whitener(data.double(), asds)
 
             # Unfold the whitened streams into kernels, and reshape so
             # that the ordering goes stream by stream and different streams'

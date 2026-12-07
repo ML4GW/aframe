@@ -1,5 +1,5 @@
 import torch
-from ml4gw.spectral import truncate_inverse_power_spectrum
+from ml4gw.spectral import truncate_inverse_amplitude_spectrum
 from ml4gw.transforms import Decimator, SingleQTransform
 
 from train.data.base import Tensor
@@ -24,24 +24,24 @@ class SpectrogramDomainSupervisedAframeDataset(SupervisedAframeDataset):
         )
 
     def inject(self, X, waveforms=None):
-        X, y, psds = super().inject(X, waveforms)
-        X = self.whitener(X, psds)
+        X, y, asds = super().inject(X, waveforms)
+        X = self.whitener(X, asds)
         X = self.qtransform(X)
         return X, y
 
     def build_val_batches(
         self, background: Tensor, signals: Tensor
     ) -> tuple[Tensor, Tensor]:
-        X_bg, X_inj, psds = super().build_val_batches(background, signals)
+        X_bg, X_inj, asds = super().build_val_batches(background, signals)
 
         # whiten and q transform background
-        X_bg = self.whitener(X_bg, psds)
+        X_bg = self.whitener(X_bg, asds)
         X_bg = self.qtransform(X_bg)
 
         # whiten and q transform each view of injections
         X_fg = []
         for inj in X_inj:
-            inj = self.whitener(inj, psds)
+            inj = self.whitener(inj, asds)
             X_fg.append(self.qtransform(inj))
 
         X_fg = torch.stack(X_fg)
@@ -85,9 +85,9 @@ class FrequencyDomainSupervisedAframeDataset(SupervisedAframeDataset):
         window = self.taper_window * self.window_scale
         self.window = window[None][None].to(self.device)
 
-    def whiten(self, X, psd):
-        psd = truncate_inverse_power_spectrum(
-            psd,
+    def whiten(self, X, asd):
+        asd = truncate_inverse_amplitude_spectrum(
+            asd,
             self.hparams.fduration,
             self.hparams.sample_rate,
             self.hparams.highpass,
@@ -104,16 +104,16 @@ class FrequencyDomainSupervisedAframeDataset(SupervisedAframeDataset):
         if self.hparams.lowpass is not None:
             mask &= freqs < self.hparams.lowpass
         X = torch.fft.rfft(X, dim=-1) / self.hparams.sample_rate
-        X /= torch.sqrt(psd)
+        X /= asd
         X = X[..., mask]
         return X
 
     def build_val_batches(self, *args, **kwargs):
-        X_bg, X_inj, psds = super().build_val_batches(*args, **kwargs)
+        X_bg, X_inj, asds = super().build_val_batches(*args, **kwargs)
 
         # fft whiten and bandpass in frequency domain
-        X_bg = self.whiten(X_bg, psds)
-        X_inj = self.whiten(X_inj, psds)
+        X_bg = self.whiten(X_bg, asds)
+        X_inj = self.whiten(X_inj, asds)
 
         X_bg = torch.cat([X_bg.real, X_bg.imag], dim=-2)
         X_inj = torch.cat([X_inj.real, X_inj.imag], dim=-2)
@@ -121,10 +121,10 @@ class FrequencyDomainSupervisedAframeDataset(SupervisedAframeDataset):
         return X_bg, X_inj
 
     def inject(self, X, waveforms=None):
-        X, y, psds = super().inject(X, waveforms)
+        X, y, asds = super().inject(X, waveforms)
 
         # fft whiten and bandpass in frequency domain
-        X = self.whiten(X, psds)
+        X = self.whiten(X, asds)
 
         # split into real and imaginary parts
         X = torch.cat([X.real, X.imag], dim=1)
@@ -194,13 +194,13 @@ class TimeSpectrogramDomainSupervisedAframeDataset(SupervisedAframeDataset):
         )
 
     def build_val_batches(self, background, signals):
-        X_bg, X_inj, psds = super().build_val_batches(background, signals)
+        X_bg, X_inj, asds = super().build_val_batches(background, signals)
 
         # whiten each view of backgrounds and injections
-        X_bg = self.whitener(X_bg, psds)
+        X_bg = self.whitener(X_bg, asds)
         X_fg = []
         for inj in X_inj:
-            inj = self.whitener(inj, psds)
+            inj = self.whitener(inj, asds)
             X_fg.append(inj)
         X_fg = torch.stack(X_fg)
 
@@ -221,8 +221,8 @@ class TimeSpectrogramDomainSupervisedAframeDataset(SupervisedAframeDataset):
         return (X_bg[1], X_bg_spec), (X_fg[1], X_fg_spec)
 
     def inject(self, X, waveforms=None):
-        X, y, psds = super().inject(X, waveforms)
-        X = self.whitener(X, psds)
+        X, y, asds = super().inject(X, waveforms)
+        X = self.whitener(X, asds)
         if self.decimator is not None:
             X = self.decimator(X)
 

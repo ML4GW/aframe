@@ -57,10 +57,10 @@ kernel_length: 1.5
 online_inference_rate: 512
 offline_inference_rate: 4
 inference_params: ["chirp_mass", "mass_ratio", "luminosity_distance", "phic", "inclination", "dec", "psi", "phi"]
-psd_length: 64
+asd_length: 64
 nside: 64
 min_samples_per_pix: 5
-amplfi_psd_length: 64
+amplfi_asd_length: 64
 fduration: 1
 amplfi_fduration: 2
 integration_window_length: 1.5

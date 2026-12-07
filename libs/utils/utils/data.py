@@ -57,13 +57,13 @@ def get_num_shifts_from_Tb(
     segments: list[tuple[float, float]],
     Tb: float,
     shift: float,
-    psd_length: float,
+    asd_length: float,
 ) -> int:
     """
     Calculate the number of required time shifts to accumulate target duration.
 
     Computes how many time shifts are needed to accumulate at least Tb seconds
-    of background data, accounting for PSD burn-in time and the shift amount.
+    of background data, accounting for ASD burn-in time and the shift amount.
 
     Args:
         segments (list[tuple[float, float]]): List of (start_time, stop_time)
@@ -72,7 +72,7 @@ def get_num_shifts_from_Tb(
             (zero-lag only).
         shift (float): Maximum time shift in seconds for each
             consecutive shift.
-        psd_length (float): Length of PSD data in seconds that is unusable
+        asd_length (float): Length of ASD data in seconds that is unusable
             for background.
 
     Returns:
@@ -91,8 +91,8 @@ def get_num_shifts_from_Tb(
     livetime = 0
     num_shifts = 0
 
-    # Subtract off time lost due to PSD burn-in
-    durations = [stop - start - psd_length for start, stop in segments]
+    # Subtract off time lost due to ASD burn-in
+    durations = [stop - start - asd_length for start, stop in segments]
     # Increment the number of shifts we do until
     # enough background time is accumulated
     while livetime < Tb:
@@ -164,26 +164,26 @@ def is_analyzeable_segment(
     start: float,
     stop: float,
     shifts: list[float],
-    psd_length: float,
+    asd_length: float,
 ) -> bool:
     """
     Validate whether a segment has sufficient duration for analysis.
 
     Checks if a segment remains analyzeable after accounting for
-    PSD burn-in time and the maximum time shift required.
-    A segment is analyzeable if: (stop - start) - max(shifts) - psd_length > 0
+    ASD burn-in time and the maximum time shift required.
+    A segment is analyzeable if: (stop - start) - max(shifts) - asd_length > 0
 
     Args:
         start (float): Start time of the segment in seconds.
         stop (float): Stop time of the segment in seconds.
         shifts (list[float]): List of time shift values in seconds. The maximum
             value is used to determine time loss from shifting.
-        psd_length (float): Length of PSD data in seconds that is unusable
+        asd_length (float): Length of ASD data in seconds that is unusable
             for analysis.
 
     Returns:
         bool: True if segment has positive duration after accounting for
-            PSD length and maximum shift, False otherwise.
+            ASD length and maximum shift, False otherwise.
 
     Examples:
         >>> is_analyzeable_segment(0, 1000, [0, 1, 2], 64)
@@ -198,7 +198,7 @@ def is_analyzeable_segment(
     # Subtract time lost to maximum shift
     length -= max(shifts)
 
-    # Subtract PSD burn-in time
-    length -= psd_length
+    # Subtract ASD burn-in time
+    length -= asd_length
 
     return length > 0

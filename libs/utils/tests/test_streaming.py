@@ -29,7 +29,7 @@ class TestStreamOutputs:
             inference_sampling_rate=4.0,
             fduration=1.0,
             integration_window_length=1.5,
-            psd_length=1.0,
+            asd_length=1.0,
         )
         assert stream_outputs.burn_in_size == 4
         assert stream_outputs.integration_size == 7

@@ -21,7 +21,7 @@ class PipelineState(StrEnum):
     SEARCH_DOWN = "search_down"
 
 
-def pipeline_state(hl_ready: bool, full_psd_present: bool) -> str:
+def pipeline_state(hl_ready: bool, full_asd_present: bool) -> str:
     """
     Which state a block of data that reached the search was handled
     in: either we searched it, or the data wasn't analysis ready, or
@@ -30,7 +30,7 @@ def pipeline_state(hl_ready: bool, full_psd_present: bool) -> str:
     if not hl_ready:
         return PipelineState.NOT_READY
     return (
-        PipelineState.ANALYZING if full_psd_present else PipelineState.WARMUP
+        PipelineState.ANALYZING if full_asd_present else PipelineState.WARMUP
     )
 
 

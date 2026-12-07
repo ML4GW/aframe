@@ -21,7 +21,7 @@ class AutoencoderAframeDataset(BaseAframeDataset):
                 "if waveforms are being loaded from disk, got None"
             )
 
-        X, psds = self.psd_estimator(X)
+        X, asds = self.asd_estimator(X)
         X = self.inverter(X)
         X = self.reverser(X)
 
@@ -36,7 +36,7 @@ class AutoencoderAframeDataset(BaseAframeDataset):
         dec, psi, phi = self.sample_extrinsic(X)
         snrs = self.snr_sampler.sample((N,)).to(X.device)
         responses = self.projector(
-            dec, psi, phi, snrs, psds, cross=hc, plus=hp
+            dec, psi, phi, snrs, asds, cross=hc, plus=hp
         )
         # If we're loading waveforms from disk, we'll have sliced
         # the waveforms already in `on_before_batch_transfer`
@@ -47,16 +47,16 @@ class AutoencoderAframeDataset(BaseAframeDataset):
             responses, kernel_size=X.size(-1), coincident=True
         )
         X += kernels
-        X = self.whitener(X, psds)
+        X = self.whitener(X, asds)
         return X, None
 
     def build_val_batches(self, background, signals):
-        X_bg, X_inj, psds = super().build_val_batches(background, signals)
-        X_bg = self.whitener(X_bg, psds)
+        X_bg, X_inj, asds = super().build_val_batches(background, signals)
+        X_bg = self.whitener(X_bg, asds)
         # whiten each view of injections
         X_fg = []
         for inj in X_inj:
-            inj = self.whitener(inj, psds)
+            inj = self.whitener(inj, asds)
             X_fg.append(inj)
 
         X_fg = torch.stack(X_fg)

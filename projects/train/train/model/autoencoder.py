@@ -64,7 +64,7 @@ class AutoencoderAframe(AframeBase):
         # 1) Enforce some prior on the expected
         #    shape of the correlation around its max value
         # 2) Implement the chi-squared metric using X_hat
-        #    and X (you don't need the PSD because X has
+        #    and X (you don't need the ASD because X has
         #    already divided by it during whitening). Then
         #    include an extra loss term that penalizes
         #    chi-squared values greater than 1. One way

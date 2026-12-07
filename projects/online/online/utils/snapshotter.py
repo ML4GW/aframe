@@ -7,7 +7,7 @@ class OnlineSnapshotter(BackgroundSnapshotter):
     Light subclass of BackgroundSnapshotter that
     registers the initial state as a buffer, and
     keeps track of contiguous update size to determine
-    if there is enough data to calculate a PSD
+    if there is enough data to calculate an ASD
     """
 
     def __init__(self, *args, num_channels: int, **kwargs):
@@ -20,7 +20,7 @@ class OnlineSnapshotter(BackgroundSnapshotter):
         )
 
     @property
-    def full_psd_present(self):
+    def full_asd_present(self):
         return self.contiguous_update_size >= self.state_size
 
     def reset(self):
@@ -29,6 +29,6 @@ class OnlineSnapshotter(BackgroundSnapshotter):
 
     def forward(self, update, state):
         X, state = super().forward(update, state)
-        if not self.full_psd_present:
+        if not self.full_asd_present:
             self.contiguous_update_size += update.shape[-1]
         return X, state

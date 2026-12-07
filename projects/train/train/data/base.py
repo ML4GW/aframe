@@ -11,7 +11,7 @@ from ml4gw.augmentations import SignalInverter, SignalReverser
 from ml4gw.dataloading import Hdf5TimeSeriesDataset
 from ml4gw.transforms import Whiten
 from ml4gw.utils.slicing import unfold_windows
-from utils.preprocessing import PsdEstimator
+from utils.preprocessing import AsdEstimator
 
 from train import augmentations as aug
 from train.data.utils import fs as fs_utils
@@ -97,8 +97,8 @@ class BaseAframeDataset(pl.LightningDataModule):
             response, in seconds. `fduration / 2` seconds
             worth of data will be cropped from the edges
             of the whitened timeseries.
-        psd_length:
-            Length in seconds of the PSD used for whitening.
+        asd_length:
+            Length in seconds of the ASD used for whitening.
         waveform_prob:
             Probability that a batch element will contain a waveform.
         left_pad:
@@ -108,7 +108,7 @@ class BaseAframeDataset(pl.LightningDataModule):
             Length in seconds of the minimum gap between the right
             edge of whitened kernel and coalescence point of the signal.
         fftlength:
-            Length in seconds of the FFT used for PSD estimation.
+            Length in seconds of the FFT used for ASD estimation.
             If `None`, will use the length of the kernel + fduration.
         highpass:
             Highpass filter frequency in Hz.
@@ -155,7 +155,7 @@ class BaseAframeDataset(pl.LightningDataModule):
         batch_size: int,
         kernel_length: float,
         fduration: float,
-        psd_length: float,
+        asd_length: float,
         # augmentation args
         waveform_prob: float = 1,
         left_pad: float = 0,
@@ -189,7 +189,7 @@ class BaseAframeDataset(pl.LightningDataModule):
         # them until self.setup
         self.whitener = None
         self.projector = None
-        self.psd_estimator = None
+        self.asd_estimator = None
         self._on_device = False
 
         self.dec, self.psi, self.phi = dec, psi, phi
@@ -252,7 +252,7 @@ class BaseAframeDataset(pl.LightningDataModule):
         return (
             self.hparams.kernel_length
             + self.hparams.fduration
-            + self.hparams.psd_length
+            + self.hparams.asd_length
         )
 
     @property
@@ -395,7 +395,7 @@ class BaseAframeDataset(pl.LightningDataModule):
         """
         window_length = self.hparams.kernel_length + self.hparams.fduration
         fftlength = self.hparams.fftlength or window_length
-        self.psd_estimator = PsdEstimator(
+        self.asd_estimator = AsdEstimator(
             window_length,
             self.hparams.sample_rate,
             fftlength,
@@ -565,7 +565,7 @@ class BaseAframeDataset(pl.LightningDataModule):
             signals: A tensor of signals to inject
 
         Returns:
-            raw strain background kernels, injected kernels, and psds
+            raw strain background kernels, injected kernels, and asds
         """
 
         # unfold the background data into kernels
@@ -573,8 +573,8 @@ class BaseAframeDataset(pl.LightningDataModule):
         stride = int(self.hparams.valid_stride * self.hparams.sample_rate)
         background = unfold_windows(background, sample_size, stride=stride)
 
-        # split data into kernel and psd data and estimate psd
-        X, psd = self.psd_estimator(background)
+        # split data into kernel and asd data and estimate asd
+        X, asd = self.asd_estimator(background)
 
         # sometimes at the end of a segment, there won't be
         # enough background kernels and so we'll have to inject
@@ -584,7 +584,7 @@ class BaseAframeDataset(pl.LightningDataModule):
             signals = signals[: len(X)]
         else:
             X = X[::step][: len(signals)]
-            psd = psd[::step][: len(signals)]
+            asd = asd[::step][: len(signals)]
 
         # create `num_view` instances of the injection on top of
         # the background, each showing a different, overlapping
@@ -615,7 +615,7 @@ class BaseAframeDataset(pl.LightningDataModule):
             X_inj.append(injected)
         X_inj = torch.stack(X_inj)
 
-        return X, X_inj, psd
+        return X, X_inj, asd
 
     def val_dataloader(self) -> ZippedDataset:
         """

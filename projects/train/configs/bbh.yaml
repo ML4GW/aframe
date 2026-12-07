@@ -40,7 +40,7 @@ data:
     # preprocessing args
     batch_size: 384
     # kernel_length:
-    psd_length: 8
+    asd_length: 8
     # fduration:
     # highpass: 
     # lowpass: 

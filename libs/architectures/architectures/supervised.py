@@ -174,7 +174,7 @@ class SupervisedS4Model(S4Model, SupervisedArchitecture):
 
 class SupervisedMultiModalResNet(SupervisedArchitecture):
     """
-    MultiModal embedding network that embeds time, frequency, and PSD data.
+    MultiModal embedding network that embeds time, frequency, and ASD data.
     We pass the data through their own ResNets defined by their layers
     and context dims, then concatenate the output embeddings.
     """
@@ -208,7 +208,7 @@ class SupervisedMultiModalResNet(SupervisedArchitecture):
             norm_layer=norm_layer,
         )
 
-        self.freq_psd_resnet = ResNet1D(
+        self.freq_asd_resnet = ResNet1D(
             in_channels=int(num_ifos * 3),
             layers=freq_layers,
             classes=freq_classes,
@@ -225,15 +225,15 @@ class SupervisedMultiModalResNet(SupervisedArchitecture):
     def embed(self, X, X_fft):
         """
         Concatenated penultimate-layer features of the two branches:
-        ``[time_domain_resnet.embed(X), freq_psd_resnet.embed(X_fft)]``.
+        ``[time_domain_resnet.embed(X), freq_asd_resnet.embed(X_fft)]``.
         """
         time_embedding = self.time_domain_resnet.embed(X)
-        freq_embedding = self.freq_psd_resnet.embed(X_fft)
+        freq_embedding = self.freq_asd_resnet.embed(X_fft)
         return torch.cat([time_embedding, freq_embedding], dim=-1)
 
     def forward(self, X, X_fft):
         time_domain_output = self.time_domain_resnet(X)
-        freq_domain_output = self.freq_psd_resnet(X_fft)
+        freq_domain_output = self.freq_asd_resnet(X_fft)
         concat = torch.cat([time_domain_output, freq_domain_output], dim=-1)
         return self.classifier(concat)
 

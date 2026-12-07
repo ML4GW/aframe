@@ -24,7 +24,7 @@ class Analysis(Page):
             self.app.model,
             self.app.background_dir,
             self.app.data_manager.response_set,
-            self.app.psd_length,
+            self.app.asd_length,
             self.app.kernel_length,
             self.app.sample_rate,
             self.app.fduration,
