@@ -80,8 +80,6 @@ data:
     waveform_sampler:
       class_path: train.data.waveforms.WaveformLoader
       # init_args:
-      #   # Defaults to cbc; set to ringdown for ringdown waveform files.
-      #   waveform_type: cbc
       #   val_waveform_files:
       #     - /path/to/run/waveforms/train/val_waveforms/val_waveforms_{population}.hdf5
       #   training_waveform_files:

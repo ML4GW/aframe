@@ -1,7 +1,6 @@
 # Training config for ringdown searches, selected by
 # `aframe-init snakemake --preset ringdown`. Differs from train.yaml only
-# in the kernel pads and the waveform family, which
-# tests/test_ringdown_config.py enforces.
+# in the kernel pads, which tests/test_ringdown_config.py enforces.
 #
 # commented args represent values filled out
 # by train task at run time. To build a functional
@@ -90,12 +89,11 @@ data:
     # For non pipeline training, you can specify the paths to the waveform files.
     waveform_sampler:
       class_path: train.data.waveforms.WaveformLoader
-      init_args:
-        waveform_type: ringdown
-        # val_waveform_files:
-        #   - /path/to/run/waveforms/train/val_waveforms/val_waveforms_{population}.hdf5
-        # training_waveform_files:
-        #   - /path/to/run/waveforms/train/training_waveforms/training_waveforms_{population}.hdf5
+      # init_args:
+      #   val_waveform_files:
+      #     - /path/to/run/waveforms/train/val_waveforms/val_waveforms_{population}.hdf5
+      #   training_waveform_files:
+      #     - /path/to/run/waveforms/train/training_waveforms/training_waveforms_{population}.hdf5
     # waveform_sampler: 
     #   class_path: train.data.waveforms.generator.cbc.CBCGenerator
     #   init_args:

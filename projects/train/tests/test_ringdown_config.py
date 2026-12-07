@@ -26,9 +26,7 @@ def test_ringdown_config_differs_from_train_yaml_only_where_intended():
     assert init["left_pad"] == 0.1
     assert init["right_pad"] == 1.0
     # train.yaml leaves init_args to the pipeline, which passes the files
-    assert sampler["init_args"] == {"waveform_type": "ringdown"}
-
-    del sampler["init_args"]
+    assert "init_args" not in sampler
     init["left_pad"] = base["data"]["init_args"]["left_pad"]
     init["right_pad"] = base["data"]["init_args"]["right_pad"]
     assert ringdown == base
