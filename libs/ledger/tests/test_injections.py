@@ -452,6 +452,7 @@ RINGDOWN_RESPONSE_SET_FIELDS = [
     "duration",
     "right_pad",
     "num_injections",
+    "waveform_type",
     "injection_time",
     "shift",
 ]

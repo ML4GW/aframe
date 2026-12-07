@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+import h5py
+
 from ledger.events import RecoveredInjectionSet, RingdownRecoveredInjectionSet
 from ledger.injections import (
     InjectionParameterSet,
@@ -41,3 +43,11 @@ FAMILIES: dict[str, Family] = {
         recovered=RingdownRecoveredInjectionSet,
     ),
 }
+
+
+def read_waveform_type(fname) -> str:
+    """Return the waveform family stored in a waveform file: "cbc" or
+    "ringdown". Files written before this attribute existed don't have
+    it. Those files are CBC."""
+    with h5py.File(fname, "r") as f:
+        return f.attrs.get("waveform_type", "cbc")

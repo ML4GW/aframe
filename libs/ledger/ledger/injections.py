@@ -484,12 +484,15 @@ class InjectionMetadata(Ledger):
         right_pad: Time from the signal defining point to the right edge in
             seconds.
         num_injections: Total number of injections generated.
+        waveform_type: The waveform family of these waveforms, "cbc" or
+            "ringdown".
     """
 
     sample_rate: np.ndarray = metadata()
     duration: np.ndarray = metadata()
     right_pad: float = metadata()
     num_injections: int = metadata(default=0)
+    waveform_type: str = metadata(default="cbc")
 
     def __post_init__(self):
         """Validate metadata consistency for waveforms.
@@ -558,6 +561,7 @@ class RingdownWaveformPolarizationSet(InjectionMetadata, RingdownParameterSet):
         plus: Plus-polarization waveform array.
     """
 
+    waveform_type: str = metadata(default="ringdown")
     cross: np.ndarray = waveform()
     plus: np.ndarray = waveform()
 
@@ -898,6 +902,8 @@ class RingdownWaveformSet(WaveformSetBase, RingdownInjectionParameterSet):
     for waveforms that have already been projected onto a detector network.
     """
 
+    waveform_type: str = metadata(default="ringdown")
+
 
 @dataclass
 class ResponseSetBase(WaveformSetBase):
@@ -1119,8 +1125,8 @@ class InterferometerResponseSet(ResponseSetBase, WaveformSet):
     Note:
         Dataclass inheritance order (last to first) determines field
         ordering: mass_1, mass_2, ..., ra, dec, psi, snr, ifo_snrs, ifos,
-        sample_rate, duration, right_pad, num_injections, injection_time,
-        shift, then one field per interferometer.
+        sample_rate, duration, right_pad, num_injections, waveform_type,
+        injection_time, shift, then one field per interferometer.
     """
 
 
@@ -1132,6 +1138,11 @@ class RingdownInterferometerResponseSet(ResponseSetBase, RingdownWaveformSet):
     injection times, shifts and `inject` behaviour, over the parameters
     `ml4gw.waveforms.adhoc.Ringdown` consumes instead of the CBC ones.
     """
+
+    # This line is needed even though RingdownWaveformSet already sets
+    # the field. Without it, this class would take the "cbc" default
+    # that InjectionMetadata passes down through ResponseSetBase.
+    waveform_type: str = metadata(default="ringdown")
 
 
 def waveform_class_factory(ifos: list[str], base_cls, cls_name: str):

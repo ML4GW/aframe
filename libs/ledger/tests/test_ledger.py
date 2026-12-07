@@ -1,10 +1,12 @@
 from dataclasses import dataclass
 from unittest.mock import MagicMock, patch
 
+import h5py
 import numpy as np
 import pytest
 from ledger import ledger
 from ledger.events import RecoveredInjectionSet
+from ledger.families import read_waveform_type
 from ledger.injections import (
     InjectionParameterSet,
 )
@@ -251,14 +253,8 @@ def test_aggregate_of_empty_sets_missing_metadata(tmp_path):
     assert len(merged) == 0
 
 
-def test_aggregate_raises_when_a_populated_source_omits_metadata(tmp_path):
-    """Only an *empty* source is allowed to omit metadata.
-
-    The skip above is gated on `source_length == 0` deliberately. Ungated,
-    a populated source missing `duration` would inherit whatever the
-    previous source declared, silently attributing one campaign's metadata
-    to another's rows. Raising is the intended behaviour, so guard it.
-    """
+def test_aggregate_accepts_a_populated_source_without_waveform_type(tmp_path):
+    """A populated file from before waveform_type existed still merges."""
     values = np.arange(2, dtype=float)
     kwargs = {
         name: values.copy()
@@ -277,8 +273,13 @@ def test_aggregate_raises_when_a_populated_source_omits_metadata(tmp_path):
         fname = tmp_path / f"populated-{i}.hdf5"
         RecoveredInjectionSet(**kwargs).write(fname)
         files.append(fname)
+        with h5py.File(fname, "a") as f:
+            del f.attrs["waveform_type"]
 
-    with pytest.raises(KeyError, match="duration"):
-        RecoveredInjectionSet.aggregate(
-            files, tmp_path / "populated-merged.hdf5", clean=False
-        )
+    merged_file = tmp_path / "populated-merged.hdf5"
+    RecoveredInjectionSet.aggregate(files, merged_file, clean=False)
+
+    # each source has 2 rows
+    with h5py.File(merged_file, "r") as f:
+        assert f.attrs["length"] == 4
+    assert read_waveform_type(merged_file) == "cbc"
