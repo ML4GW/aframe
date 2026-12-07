@@ -202,7 +202,6 @@ def compute_sensitive_volume(
     data: AnalysisData,
     mass_combos: list[tuple],
     source_prior: "PriorDict",
-    dt: float | None = None,
     max_far: float = 365,
     num_far_points: int = DEFAULT_NUM_FAR_POINTS,
     sigma: float = 0.1,
@@ -214,8 +213,6 @@ def compute_sensitive_volume(
         mass_combos: `(m1, m2)` pairs to compute curves for
         source_prior: the (already instantiated) prior the injections
             were drawn from
-        dt: if given, count injections recovered more than `dt` seconds
-            from their injection time as misses
         max_far: largest false alarm rate to compute out to, per year
         num_far_points: number of points in the FAR grid
         sigma: width of the log normal mass distributions
@@ -225,18 +222,6 @@ def compute_sensitive_volume(
     weights, rejected_w2 = _weights(data, mass_combos, source_prior, sigma)
 
     stats = data.foreground.detection_statistic
-    if dt is not None:
-        logging.info(f"Enforcing recovery time delta of {dt} seconds")
-        recovered = (
-            np.abs(
-                data.foreground.detection_time - data.foreground.injection_time
-            )
-            <= dt
-        )
-        # a recovery that far off is a miss, so it keeps its weight
-        # but can't clear any threshold
-        stats = np.where(recovered, stats, -np.inf)
-
     logging.info("Computing sensitive volume at thresholds")
     sv, err = compute.sensitive_volume(
         stats, weights, thresholds, missed_w2=rejected_w2

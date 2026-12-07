@@ -82,7 +82,6 @@ def sensitive_volume(
     plot_file: Path,
     gwtc3_file: Path,
     log_file: Path | None = None,
-    dt: float | None = None,
     max_far: float = 365,
     num_far_points: int = DEFAULT_NUM_FAR_POINTS,
     sigma: float = 0.1,
@@ -113,10 +112,6 @@ def sensitive_volume(
             Path to write the GWTC-3 pipelines' sensitive volumes to
         log_file:
             Path to the log file. If not provided, will log to stdout
-        dt:
-            If provided, enforce a recovery time delta of `dt` seconds
-            between injected and recovered events. Note that your `dt`
-            should be greater than 1 / `inference_sampling_rate`.
         max_far:
             The maximum FAR to compute the sensitive volume out to in
             units of years^-1
@@ -167,7 +162,6 @@ def sensitive_volume(
         data,
         mass_combos=mass_combos,
         source_prior=source,
-        dt=dt,
         max_far=max_far,
         num_far_points=num_far_points,
         sigma=sigma,

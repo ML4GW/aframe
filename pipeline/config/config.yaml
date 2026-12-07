@@ -172,6 +172,7 @@ inference_batch_size: 128        # inference windows per request
 # Inference postprocessing and livetime.
 integration_window_length: 1.5   # seconds
 cluster_window_length: 8.0       # seconds
+recovery_window: 1.0             # max injection-event time difference (seconds)
 Tb: 31536000.0                   # target background livetime (seconds)
 zero_lag: false                  # also analyze unshifted (zero-lag) data
 return_timeseries: false         # also write the network's output timeseries
@@ -202,8 +203,6 @@ mass_combos:
   - [35, 20]
   - [20, 20]
   - [20, 10]
-
-dt: null  # recovery time delta in seconds (null to disable)
 
 # Data-quality veto categories to apply before computing sensitive volume.
 # Empty or null to apply none.

@@ -376,6 +376,7 @@ _group_common_params = dict(
     fduration=config["fduration"],
     integration_window_length=config["integration_window_length"],
     cluster_window_length=config["cluster_window_length"],
+    recovery_window=config["recovery_window"],
 )
 
 _GROUP_SHELL_SUFFIX = (
@@ -397,6 +398,7 @@ _GROUP_SHELL_SUFFIX = (
     " --fduration {params.fduration}"
     " --integration_window_length {params.integration_window_length}"
     " --cluster_window_length {params.cluster_window_length}"
+    " --recovery_window {params.recovery_window}"
     " &> {log}"
 )
 

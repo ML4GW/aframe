@@ -96,10 +96,10 @@ def _background(make_background):
     return bg
 
 
-def _efficiency(data, source, dt=None):
+def _efficiency(data, source):
     """Mean and error at the single threshold 1, as fractions of V0."""
     result = compute_sensitive_volume(
-        data, COMBO, source, dt=dt, max_far=SECONDS_PER_YEAR, num_far_points=1
+        data, COMBO, source, max_far=SECONDS_PER_YEAR, num_far_points=1
     )
     v0 = _astrophysical_volume(source)
     return result.sv[0, 0] / v0, result.err[0, 0] / v0
@@ -108,12 +108,12 @@ def _efficiency(data, source, dt=None):
 def test_err_counts_every_miss(
     make_background, make_foreground, make_rejected
 ):
-    # three equal draws: one detected, one recovered outside dt, one rejected
+    # three equal draws: one detected, one missed, one rejected
     fg = _foreground(make_foreground, [0.2, 0.2])
-    fg.detection_time[1] += 10
+    fg.detection_statistic[1] = -np.inf
     rejected = _at_redshifts(make_rejected(n=1), [0.2])
     data = AnalysisData(_background(make_background), fg, rejected)
-    mu, err = _efficiency(data, end_o3_ratesandpops()[0], dt=0.1)
+    mu, err = _efficiency(data, end_o3_ratesandpops()[0])
     np.testing.assert_allclose([mu, err], [1 / 3, np.sqrt(2 / 27)])
 
 
