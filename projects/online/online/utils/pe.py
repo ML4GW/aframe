@@ -197,7 +197,7 @@ def warmup_amplfi(
 
         asd_size = int(sample_rate * asd_length)
         asd_strain = torch.randn(1, len(ifos), asd_size, device=device)
-        asd = spectral_density(asd_strain.double())
+        asd = spectral_density(asd_strain)
 
         # construct and bandpass asd
         freqs = torch.fft.rfftfreq(strain.shape[-1], d=1 / sample_rate)

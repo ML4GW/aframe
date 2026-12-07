@@ -144,9 +144,9 @@ class LocalInferenceClient:
                 full, [full.shape[-1] - size, size], dim=-1
             )
             asds = self.whitener.asd_estimator.spectral_density(
-                asd_part[asd_source].double()
+                asd_part[asd_source]
             )
-            whitened = self.whitener.whitener(data.double(), asds)
+            whitened = self.whitener.whitener(data, asds)
 
             # Unfold the whitened streams into kernels, and reshape so
             # that the ordering goes stream by stream and different streams'

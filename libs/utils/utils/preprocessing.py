@@ -155,7 +155,7 @@ class AsdEstimator(torch.nn.Module):
             X = X[1]
 
         # Calculate ASDs from background segment
-        asds = self.spectral_density(background.double())
+        asds = self.spectral_density(background)
         return X, asds
 
 
@@ -265,7 +265,7 @@ class BatchWhitener(torch.nn.Module):
             )
 
         # Estimate ASD and prepare data
-        x, asd = self.asd_estimator(x.double())
+        x, asd = self.asd_estimator(x)
         # Apply whitening using estimated ASD
         whitened = self.whitener(x, asd)
 
@@ -398,7 +398,7 @@ class MultiModalPreprocessor(torch.nn.Module):
             )
 
         # Estimate ASD and prepare data
-        x, asd = self.asd_estimator(x.double())
+        x, asd = self.asd_estimator(x)
         # Apply whitening using estimated ASD
         whitened = self.whitener(x, asd)
 
@@ -570,7 +570,7 @@ class TimeSpectrogramPreprocessor(torch.nn.Module):
             )
 
         # Estimate ASD and prepare data
-        x, asd = self.asd_estimator(x.double())
+        x, asd = self.asd_estimator(x)
         # Apply whitening using estimated ASD
         whitened = self.whitener(x, asd)
 
