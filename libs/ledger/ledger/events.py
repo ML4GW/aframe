@@ -225,30 +225,43 @@ class RecoveredInjectionSet(EventSet, InterferometerResponseSet):
         return super().compare_metadata(key, ours, theirs)
 
     @classmethod
-    def recover(cls, events: EventSet, injections: InterferometerResponseSet):
+    def recover(
+        cls,
+        events: EventSet,
+        injections: InterferometerResponseSet,
+        window: float,
+    ) -> "RecoveredInjectionSet":
         """Match detected events to injected signals using injection time.
 
         For each injection, finds the event closest in time at the same
-        timeslide shift.
+        timeslide shift. If that event is more than `window` seconds away,
+        or the shift has no events, the injection is kept as a miss with
+        a detection statistic of -inf and a detection time of nan.
 
         Args:
             events: EventSet containing detected events.
             injections: InterferometerResponseSet containing injected signals.
+            window:
+                Largest time difference between an injection and an
+                event for it to count as recovered.
 
         Returns:
             RecoveredInjectionSet with matched event and injection data.
         """
+
         obj = cls()
-        for shift in np.unique(events.shift, axis=0):
-            # get the all events and injections at the current shift
+        for shift in np.unique(injections.shift, axis=0):
             evs = events.get_shift(shift)
             injs = injections.get_shift(shift)
 
-            # for each injection, find the event closest to it in time
-            # TODO: should this just look _after_ the event?
+            detection_statistic = np.full(len(injs), -np.inf)
+            detection_time = np.full(len(injs), np.nan)
             diffs = np.abs(injs.injection_time[:, None] - evs.detection_time)
-            idx = diffs.argmin(axis=-1)
-            evs = evs[idx]
+            if len(evs) > 0:
+                idx = diffs.argmin(axis=-1)
+                keep = diffs[np.arange(len(injs)), idx] <= window
+                detection_statistic[keep] = evs.detection_statistic[idx[keep]]
+                detection_time[keep] = evs.detection_time[idx[keep]]
 
             # create a RecoveredInjection object for just this
             # shift and then append it onto our running ledger
@@ -259,8 +272,8 @@ class RecoveredInjectionSet(EventSet, InterferometerResponseSet):
             kwargs["num_injections"] = len(injs)
 
             subobj = cls(
-                detection_statistic=evs.detection_statistic,
-                detection_time=evs.detection_time,
+                detection_statistic=detection_statistic,
+                detection_time=detection_time,
                 **kwargs,
             )
             obj.append(subobj)

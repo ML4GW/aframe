@@ -218,7 +218,9 @@ class TestRecoveredInjectionSet:
         return injections.InterferometerResponseSet(num_injections=6, **params)
 
     def test_recover(self, event_set, response_set):
-        obj = events.RecoveredInjectionSet.recover(event_set, response_set)
+        obj = events.RecoveredInjectionSet.recover(
+            event_set, response_set, window=1.0
+        )
         assert len(obj) == 6
         assert (
             obj.detection_statistic == np.array([6, 14, 8, 6, 14, 8])
