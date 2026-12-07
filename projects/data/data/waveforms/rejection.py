@@ -6,14 +6,12 @@ from typing import Literal
 import numpy as np
 import torch
 from bilby.core.utils import random as bilby_random
-from data.waveforms.ringdown import generate_ringdown
+from data.waveforms.generate import generate_polarizations
 from data.waveforms.utils import convert_to_detector_frame, load_psds
 from ledger.families import FAMILIES
 from ledger.injections import (
-    BilbyParameterSet,
     InjectionParameterSet,
     RingdownInjectionParameterSet,
-    WaveformPolarizationSet,
 )
 from ml4gw.gw import compute_ifo_snr, compute_observed_strain, get_ifo_geometry
 
@@ -81,28 +79,20 @@ def rejection_sample(
         if num_samples == 1:
             params = {k: params[k] for k in prior.keys() if k in params}
 
-        if waveform_type == "ringdown":
-            cross, plus = generate_ringdown(
-                params,
-                sample_rate=sample_rate,
-                waveform_duration=waveform_duration,
-                right_pad=right_pad,
-            )
-            polarizations = {"cross": cross.float(), "plus": plus.float()}
-        else:
-            polarization_set = WaveformPolarizationSet.from_parameters(
-                BilbyParameterSet(**params),
-                minimum_frequency,
-                reference_frequency,
-                sample_rate,
-                waveform_duration,
-                waveform_approximant,
-                right_pad,
-            )
-            polarizations = {
-                "cross": torch.Tensor(polarization_set.cross),
-                "plus": torch.Tensor(polarization_set.plus),
-            }
+        polarization_set = generate_polarizations(
+            waveform_type,
+            params,
+            minimum_frequency,
+            reference_frequency,
+            sample_rate,
+            waveform_duration,
+            waveform_approximant,
+            right_pad,
+        )
+        polarizations = {
+            "cross": torch.Tensor(polarization_set.cross),
+            "plus": torch.Tensor(polarization_set.plus),
+        }
 
         projected = compute_observed_strain(
             torch.Tensor(params["dec"]),

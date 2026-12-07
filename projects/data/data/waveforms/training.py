@@ -1,13 +1,8 @@
 from collections.abc import Callable
 from typing import Literal
 
-from data.waveforms.ringdown import generate_ringdown
+from data.waveforms.generate import generate_polarizations
 from data.waveforms.utils import convert_to_detector_frame
-from ledger.injections import (
-    BilbyParameterSet,
-    RingdownWaveformPolarizationSet,
-    WaveformPolarizationSet,
-)
 
 
 def training_waveforms(
@@ -59,26 +54,9 @@ def training_waveforms(
     if not detector_frame_prior:
         samples = convert_to_detector_frame(samples)
 
-    if waveform_type == "ringdown":
-        cross, plus = generate_ringdown(
-            samples,
-            sample_rate=sample_rate,
-            waveform_duration=waveform_duration,
-            right_pad=right_pad,
-        )
-        return RingdownWaveformPolarizationSet(
-            **samples,
-            cross=cross.detach().cpu().numpy(),
-            plus=plus.detach().cpu().numpy(),
-            sample_rate=sample_rate,
-            duration=waveform_duration,
-            right_pad=right_pad,
-            num_injections=num_signals,
-        )
-
-    params = BilbyParameterSet(**samples)
-    waveforms = WaveformPolarizationSet.from_parameters(
-        params,
+    return generate_polarizations(
+        waveform_type,
+        samples,
         minimum_frequency,
         reference_frequency,
         sample_rate,
@@ -86,7 +64,6 @@ def training_waveforms(
         waveform_approximant,
         right_pad,
     )
-    return waveforms
 
 
 def main(args):
