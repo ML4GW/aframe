@@ -60,9 +60,21 @@ def _apply_vetos(
             )
 
     logging.info("Computing background veto masks")
-    back_masks = compute_veto_masks(data.background, vetos, ifos, segments)
+    back_masks = compute_veto_masks(
+        data.background.detection_time,
+        data.background.shift,
+        vetos,
+        ifos,
+        segments,
+    )
     logging.info("Computing foreground veto masks")
-    fore_masks = compute_veto_masks(data.foreground, vetos, ifos, segments)
+    fore_masks = compute_veto_masks(
+        data.foreground.injection_time,
+        data.foreground.shift,
+        vetos,
+        ifos,
+        segments,
+    )
 
     return apply_veto_masks(
         data,

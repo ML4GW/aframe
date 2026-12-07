@@ -51,10 +51,18 @@ class DataManager:
                 self.categories, self.ifos, start, stop
             )
             self.background_masks = compute_veto_masks(
-                self.data.background, self.categories, self.ifos, segments
+                self.data.background.detection_time,
+                self.data.background.shift,
+                self.categories,
+                self.ifos,
+                segments,
             )
             self.foreground_masks = compute_veto_masks(
-                self.data.foreground, self.categories, self.ifos, segments
+                self.data.foreground.injection_time,
+                self.data.foreground.shift,
+                self.categories,
+                self.ifos,
+                segments,
             )
 
     def get_veto_selecter(self):

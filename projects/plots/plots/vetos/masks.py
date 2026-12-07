@@ -3,7 +3,6 @@ import json
 import logging
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import numpy as np
 from astropy.config.paths import get_cache_dir
@@ -17,9 +16,6 @@ from plots.vetos import (
     get_catalog_vetos,
     get_epoch,
 )
-
-if TYPE_CHECKING:
-    from ledger.events import EventSet
 
 DEFAULT_SEGMENTS_CACHE = Path(get_cache_dir("aframe")) / "veto_segments.json"
 
@@ -173,16 +169,21 @@ def load_or_fetch_segments(
 
 
 def compute_veto_masks(
-    events: "EventSet",
+    times: np.ndarray,
+    shifts: np.ndarray,
     categories: Sequence[VETO_CATEGORIES],
     ifos: Sequence[str],
     segments: dict[str, dict[str, np.ndarray]],
 ) -> dict[str, np.ndarray]:
-    """Compute a per-category veto mask against `events`.
+    """Compute a per-category veto mask against events at `times`.
 
     Args:
-        events: the ledger to mask, e.g. a background `EventSet` or
-            foreground `RecoveredInjectionSet`.
+        times: the time of each event to mask, before shifting. Use the
+            detection times of background events and the injection
+            times of injections, because a non-recovered injection has
+            a nan detection time.
+        shifts: `(N, len(ifos))` shift of each event in each
+            interferometer.
         categories: veto categories to compute masks for.
         ifos: interferometers to check; a category vetoes an event if
             it falls in a vetoed segment for *any* of them.
@@ -191,12 +192,11 @@ def compute_veto_masks(
     """
     masks = {}
     for cat in categories:
-        mask = np.zeros(len(events), dtype=bool)
+        mask = np.zeros(len(times), dtype=bool)
         for i, ifo in enumerate(ifos):
             ifo_segments = segments[cat][ifo]
             if len(ifo_segments):
-                times = events.detection_time + events.shift[:, i]
-                mask |= veto_mask(times, ifo_segments)
+                mask |= veto_mask(times + shifts[:, i], ifo_segments)
         logging.info(f"\t{mask.sum()} events removed for category {cat}")
         masks[cat] = mask
     return masks
