@@ -53,9 +53,11 @@ data_log_dir = log_dir / "data"
 
 DATA_CONTAINER = container("data")
 
-# The waveform family selects the generator and the ledger classes every
-# stage writes and reads. Shared with infer.smk and plots.smk, and by every
-# population, since training has one waveform_sampler (in train_config).
+# The waveform family: "cbc" or "ringdown". It decides which generator
+# makes the waveforms, which ledger classes the waveform files are
+# written with, and which sensitive-volume rule plots.smk runs. Each
+# waveform file stores it, so training and inference don't need it
+# passed to them.
 WAVEFORM_TYPE = config["waveform_type"]
 if WAVEFORM_TYPE not in ("cbc", "ringdown"):
     raise WorkflowError(

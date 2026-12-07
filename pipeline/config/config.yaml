@@ -61,10 +61,12 @@ waveform_approximant: IMRPhenomPv2
 right_pad: 2.0                                   # seconds
 seed: 1122
 
-# Waveform family: cbc or ringdown. Selects the generator and the ledger
-# classes every stage writes and reads. `aframe-init snakemake --preset
-# ringdown` sets it along with the parameters a ringdown run needs.
-# Shared by every population, since training has one waveform_sampler.
+# Waveform family: cbc or ringdown. It decides which generator makes the
+# waveforms, which ledger classes the waveform files are written with,
+# and which sensitive-volume rule runs. Each waveform file stores it, so
+# training and inference don't need a setting of their own.
+# `aframe-init snakemake --preset ringdown` sets it along with the other
+# parameters a ringdown run needs. Every population uses the same value.
 waveform_type: cbc
 
 # --- Training waveforms ------------------------------------------------------
