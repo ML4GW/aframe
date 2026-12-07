@@ -65,7 +65,7 @@ data:
     # preprocessing args
     batch_size: 1000
     kernel_length: 20
-    psd_length: 20
+    asd_length: 20
     fduration: 2
     # augmentation args
     waveform_prob: 0.277
@@ -142,7 +142,7 @@ trainer:
     # that will be used for downstream export
     - class_path: train.callbacks.ModelCheckpoint
       init_args:
-        monitor: "valid_auroc_avg"
+        monitor: "valid_auroc"
         mode: "max"
         save_top_k: 1
         save_last: true

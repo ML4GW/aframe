@@ -316,7 +316,7 @@ def offline_data_iterator(
                     # of data, i.e. the middle second of the
                     # buffer that is being yielded as well
                     yield (
-                        torch.Tensor(x.copy()).double(),
+                        torch.Tensor(x.copy()),
                         t0 - crop_length,
                         last_ready,
                     )

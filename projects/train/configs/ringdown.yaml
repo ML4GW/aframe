@@ -50,7 +50,7 @@ data:
 
     # preprocessing args
     # kernel_length:
-    psd_length: 8
+    asd_length: 8
     # fduration:
     # highpass: 
     # lowpass: 
@@ -124,6 +124,7 @@ data:
     # validation args
     valid_stride: 0.5
     num_valid_views: 5
+    min_valid_duration: 15000
     valid_livetime: 57600 
 trainer:
   # W&B alternative:
@@ -164,6 +165,7 @@ trainer:
   # devices: set by the pipeline from train_gpus / train_num_gpus
   #precision: 16-mixed
   accelerator: auto
+  # also sets the length of the OneCycle learning rate schedule
   max_epochs: 200
   check_val_every_n_epoch: 1
   log_every_n_steps: 20

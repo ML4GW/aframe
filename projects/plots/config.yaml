@@ -11,7 +11,7 @@ app:
     source_prior: priors.priors.end_o3_ratesandpops
     kernel_length: 1.5
     integration_length: 1.5
-    psd_length: 64
+    asd_length: 64
     highpass: 32
     lowpass: null
     population: bbh

@@ -20,6 +20,8 @@ repos:
   rev: v2.0.1
   hooks:
     - id: snakefmt
+      # black 26.12 fails to parse any .smk file under snakefmt (up to 2.1.0)
+      additional_dependencies: ["black<26.12"]
 - repo: https://github.com/gruntwork-io/pre-commit
   rev: v0.1.15
   hooks:

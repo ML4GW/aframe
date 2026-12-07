@@ -169,10 +169,10 @@ branches_per_job: 200
 shifts_per_batch: 16
 
 # Whitening / windowing
-psd_length: 64.0                 # seconds of PSD data
+asd_length: 64.0                 # seconds of ASD data
 kernel_length: 1.5               # model input window (seconds)
 fduration: 1.0                   # whitening filter duration (seconds)
-fftlength: null                  # PSD FFT length (s). null -> kernel_length + fduration
+fftlength: null                  # ASD FFT length (s). null -> kernel_length + fduration
 inference_sampling_rate: 4.0     # Hz
 inference_batch_size: 128        # inference windows per request
 

@@ -124,7 +124,11 @@ def rejection_sample(
 
         # compute both individual ifo snrs and network snr
         ifo_snrs = compute_ifo_snr(
-            projected, psd, sample_rate, highpass, lowpass
+            responses=projected,
+            asd=psd**0.5,
+            sample_rate=sample_rate,
+            highpass=highpass,
+            lowpass=lowpass,
         )
         snrs = ifo_snrs**2
         snrs = snrs.sum(axis=-1) ** 0.5

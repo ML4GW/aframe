@@ -151,7 +151,7 @@ def data_iterator(
             x = x[:, slc]
             block_buffer = block_buffer[:, block_size:]
             yield (
-                torch.Tensor(x.copy()).double(),
+                torch.Tensor(x.copy()),
                 float(block.t0 - crop_length),
                 last_ready,
             )

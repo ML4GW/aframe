@@ -8,7 +8,7 @@ class Postprocessor:
         self,
         t0: float,
         shifts: list[float],
-        psd_length: float,
+        asd_length: float,
         fduration: float,
         inference_sampling_rate: float,
         integration_window_length: float,
@@ -23,8 +23,8 @@ class Postprocessor:
                 GPS time of the start of the data segment
             shifts:
                 Time shifts to applied to each interferometer
-            psd_length:
-                Length of the PSD data used in inference in seconds
+            asd_length:
+                Length of the ASD data used in inference in seconds
             fduration:
                 Duration of the whitening filter used in seconds
             inference_sampling_rate:
@@ -39,7 +39,7 @@ class Postprocessor:
             inference_sampling_rate,
             fduration,
             integration_window_length,
-            psd_length,
+            asd_length,
         )
         self.shifts = shifts
 

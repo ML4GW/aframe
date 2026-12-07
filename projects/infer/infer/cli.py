@@ -54,7 +54,7 @@ def _postprocessor(cfg, t0, shifts) -> Postprocessor:
     return Postprocessor(
         t0=t0,
         shifts=shifts,
-        psd_length=cfg.psd_length,
+        asd_length=cfg.asd_length,
         fduration=cfg.fduration,
         inference_sampling_rate=cfg.inference_sampling_rate,
         integration_window_length=cfg.integration_window_length,
@@ -275,7 +275,7 @@ def _shared_args(p):
     p.add_argument("--ifos", type=list[str])
     p.add_argument("--inference_sampling_rate", type=float)
     p.add_argument("--batch_size", type=int)
-    p.add_argument("--psd_length", type=float)
+    p.add_argument("--asd_length", type=float)
     p.add_argument("--fduration", type=float)
     p.add_argument("--integration_window_length", type=float)
     p.add_argument("--cluster_window_length", type=float)
@@ -330,7 +330,7 @@ def main_local(args=None):
         weights=cfg.weights,
         backend=cfg.backend,
         aoti_path=cfg.aoti_path,
-        psd_length=cfg.psd_length,
+        asd_length=cfg.asd_length,
         kernel_length=cfg.kernel_length,
         fduration=cfg.fduration,
         sample_rate=cfg.sample_rate,

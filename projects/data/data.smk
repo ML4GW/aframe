@@ -129,9 +129,9 @@ def _fmt_list(values):
     return "[" + ",".join(str(v) for v in values) + "]"
 
 
-def _is_analyzeable_segment(start, stop, shifts, psd_length):
+def _is_analyzeable_segment(start, stop, shifts, asd_length):
     """Whether a segment survives PSD burn-in and the max timeslide."""
-    return (stop - start) - max(shifts) - psd_length > 0
+    return (stop - start) - max(shifts) - asd_length > 0
 
 
 def timeslide_shifts(timeslide):
@@ -249,7 +249,7 @@ def testing_waveform_branches():
     """
     seg_file = checkpoints.generate_segments.get(split="test").output[0]
     chunks = _segment_chunks(seg_file)
-    psd_length = config["psd_length"]
+    asd_length = config["asd_length"]
     branches, timeslide = [], 0
     for population in POPULATIONS:
         target, total = population_cfg(population, "num_testing_signals"), 0
@@ -264,10 +264,10 @@ def testing_waveform_branches():
                 if total >= target:
                     break
                 if not _is_analyzeable_segment(
-                    start, start + duration, shifts, psd_length
+                    start, start + duration, shifts, asd_length
                 ):
                     continue
-                span = duration - psd_length - max(shifts)
+                span = duration - asd_length - max(shifts)
                 slots = math.ceil((span - 2 * edge) / stride)
                 if slots <= 0:
                     continue
@@ -446,7 +446,7 @@ the rejected parameters for this branch.
             "buffer",
             "max_num_samples",
         ),
-        start=lambda wc: int(wc.start) + config["psd_length"],
+        start=lambda wc: int(wc.start) + config["asd_length"],
         end=lambda wc: (
             int(wc.start) + int(wc.duration) - max(timeslide_shifts(wc.timeslide))
         ),

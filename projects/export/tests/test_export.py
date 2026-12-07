@@ -238,7 +238,7 @@ def kernel_length(request):
 
 
 @pytest.fixture(params=[8, 16])
-def psd_length(request):
+def asd_length(request):
     return request.param
 
 
@@ -272,7 +272,7 @@ def test_export_for_shapes(
     num_ifos,
     sample_rate,
     kernel_length,
-    psd_length,
+    asd_length,
     batch_size,
     inference_sampling_rate,
     preprocessor,
@@ -298,7 +298,7 @@ def test_export_for_shapes(
         * (
             kernel_length
             + fduration
-            + psd_length
+            + asd_length
             - (1 / inference_sampling_rate)
         )
     )
@@ -310,7 +310,7 @@ def test_export_for_shapes(
             num_ifos=num_ifos,
             inference_sampling_rate=inference_sampling_rate,
             kernel_length=kernel_length,
-            psd_length=psd_length,
+            asd_length=asd_length,
             sample_rate=sample_rate,
             batch_size=batch_size,
             fduration=fduration,
@@ -338,7 +338,7 @@ def test_export_for_weights(
     num_ifos,
     kernel_length,
     sample_rate,
-    psd_length,
+    asd_length,
     inference_sampling_rate,
     fduration,
     preprocessor,
@@ -358,7 +358,7 @@ def test_export_for_weights(
         * (
             kernel_length
             + fduration
-            + psd_length
+            + asd_length
             - (1 / inference_sampling_rate)
         )
     )
@@ -370,7 +370,7 @@ def test_export_for_weights(
         inference_sampling_rate=inference_sampling_rate,
         sample_rate=sample_rate,
         kernel_length=kernel_length,
-        psd_length=psd_length,
+        asd_length=asd_length,
         batch_size=batch_size,
         fduration=fduration,
         preprocessor=preprocessor,
@@ -420,7 +420,7 @@ def clean(request):
 # values here to cut down on CI. The `test_export_for_shapes`
 # above covers the tensor shapes.
 @pytest.mark.parametrize("kernel_length", [2])
-@pytest.mark.parametrize("psd_length", [8])
+@pytest.mark.parametrize("asd_length", [8])
 @pytest.mark.parametrize("inference_sampling_rate", [4])
 @pytest.mark.parametrize("batch_size", [2])
 def test_export_for_scaling(
@@ -434,7 +434,7 @@ def test_export_for_scaling(
     num_ifos,
     kernel_length,
     sample_rate,
-    psd_length,
+    asd_length,
     inference_sampling_rate,
     fduration,
     preprocessor,
@@ -452,7 +452,7 @@ def test_export_for_scaling(
         * (
             kernel_length
             + fduration
-            + psd_length
+            + asd_length
             - (1 / inference_sampling_rate)
         )
     )
@@ -474,7 +474,7 @@ def test_export_for_scaling(
             inference_sampling_rate=inference_sampling_rate,
             sample_rate=sample_rate,
             kernel_length=kernel_length,
-            psd_length=psd_length,
+            asd_length=asd_length,
             batch_size=batch_size,
             fduration=fduration,
             preprocessor=preprocessor,

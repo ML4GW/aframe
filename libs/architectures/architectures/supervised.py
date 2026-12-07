@@ -174,7 +174,7 @@ class SupervisedS4Model(S4Model, SupervisedArchitecture):
 
 class SupervisedMultiModalResNet(SupervisedArchitecture):
     """
-    MultiModal embedding network that embeds time, frequency, and PSD data.
+    MultiModal embedding network that embeds time, frequency, and ASD data.
     We pass the data through their own ResNets defined by their layers
     and context dims, then concatenate the output embeddings.
     """
@@ -208,7 +208,7 @@ class SupervisedMultiModalResNet(SupervisedArchitecture):
             norm_layer=norm_layer,
         )
 
-        self.freq_psd_resnet = ResNet1D(
+        self.freq_asd_resnet = ResNet1D(
             in_channels=int(num_ifos * 3),
             layers=freq_layers,
             classes=freq_classes,
@@ -222,9 +222,18 @@ class SupervisedMultiModalResNet(SupervisedArchitecture):
 
         self.classifier = torch.nn.Linear(time_classes + freq_classes, 1)
 
+    def embed(self, X, X_fft):
+        """
+        Concatenated penultimate-layer features of the two branches:
+        ``[time_domain_resnet.embed(X), freq_asd_resnet.embed(X_fft)]``.
+        """
+        time_embedding = self.time_domain_resnet.embed(X)
+        freq_embedding = self.freq_asd_resnet.embed(X_fft)
+        return torch.cat([time_embedding, freq_embedding], dim=-1)
+
     def forward(self, X, X_fft):
         time_domain_output = self.time_domain_resnet(X)
-        freq_domain_output = self.freq_psd_resnet(X_fft)
+        freq_domain_output = self.freq_asd_resnet(X_fft)
         concat = torch.cat([time_domain_output, freq_domain_output], dim=-1)
         return self.classifier(concat)
 
@@ -277,6 +286,15 @@ class SupervisedTimeSpectrogramResNet(SupervisedArchitecture):
             norm_layer=spec_norm_layer,
         )
 
+    def embed(self, X, X_spec):
+        """
+        Concatenated penultimate-layer features of the two branches:
+        ``[time_domain_resnet.embed(X), spectrogram_resnet.embed(X_spec)]``.
+        """
+        time_embedding = self.time_domain_resnet.embed(X)
+        spec_embedding = self.spectrogram_resnet.embed(X_spec)
+        return torch.cat([time_embedding, spec_embedding], dim=-1)
+
     def forward(self, X, X_spec):
         time_domain_output = self.time_domain_resnet(X)
         spec_domain_output = self.spectrogram_resnet(X_spec)
@@ -322,6 +340,12 @@ class SupervisedHeterodyneTimeDomainResNet(SupervisedArchitecture):
             stride_type=stride_type,
             norm_layer=norm_layer,
         )
+
+    def embed(self, X):
+        """
+        Embeddings extraction.
+        """
+        return self.time_domain_resnet.embed(X)
 
     def forward(self, X):
         return self.time_domain_resnet(X)

@@ -10,20 +10,20 @@ from train.data.supervised.supervised import SupervisedAframeDataset
 
 class TimeDomainSupervisedAframeDataset(SupervisedAframeDataset):
     def build_val_batches(self, background, signals):
-        X_bg, X_inj, psds = super().build_val_batches(background, signals)
-        X_bg = self.whitener(X_bg, psds)
+        X_bg, X_inj, asds = super().build_val_batches(background, signals)
+        X_bg = self.whitener(X_bg, asds)
         # whiten each view of injections
         X_fg = []
         for inj in X_inj:
-            inj = self.whitener(inj, psds)
+            inj = self.whitener(inj, asds)
             X_fg.append(inj)
 
         X_fg = torch.stack(X_fg)
         return X_bg, X_fg
 
     def inject(self, X, waveforms=None):
-        X, y, psds = super().inject(X, waveforms)
-        X = self.whitener(X, psds)
+        X, y, asds = super().inject(X, waveforms)
+        X = self.whitener(X, asds)
         return X, y
 
 
@@ -114,8 +114,8 @@ class HeterodyneTimeDomainSupervisedAframeDataset(SupervisedAframeDataset):
             )
 
     def build_val_batches(self, background, signals):
-        X_bg, X_inj, psds = super().build_val_batches(background, signals)
-        X_bg = self.whitener(X_bg, psds)
+        X_bg, X_inj, asds = super().build_val_batches(background, signals)
+        X_bg = self.whitener(X_bg, asds)
         X_bg = self.heterodyne_transform(X_bg)
         if self.top_k is not None:
             X_bg = select_top_k(
@@ -124,7 +124,7 @@ class HeterodyneTimeDomainSupervisedAframeDataset(SupervisedAframeDataset):
         # whiten each view of injections
         X_fg = []
         for inj in X_inj:
-            inj = self.whitener(inj, psds)
+            inj = self.whitener(inj, asds)
             inj = self.heterodyne_transform(inj)
             if self.top_k is not None:
                 inj = select_top_k(
@@ -143,8 +143,8 @@ class HeterodyneTimeDomainSupervisedAframeDataset(SupervisedAframeDataset):
             return X_bg, X_fg
 
     def inject(self, X, waveforms=None):
-        X, y, psds = super().inject(X, waveforms)
-        X = self.whitener(X, psds)
+        X, y, asds = super().inject(X, waveforms)
+        X = self.whitener(X, asds)
         X = self.heterodyne_transform(X)
         if self.top_k is not None:
             X = select_top_k(

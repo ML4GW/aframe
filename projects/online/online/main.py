@@ -2,7 +2,7 @@ import atexit
 import logging
 import signal
 import traceback
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from math import floor
 from pathlib import Path
 from queue import Empty
@@ -97,7 +97,7 @@ def process_event(
     samples_per_event: int,
     spectral_density: SpectralDensity,
     amplfi_whitener: Whiten,
-    psd_length: float,
+    asd_length: float,
     shared_samples: Array,
     outdir: Path,
     device: str,
@@ -108,12 +108,12 @@ def process_event(
     logging.info(f"Using {','.join(ifos)} AMPLFI model")
     amplfi, scaler = ifos_to_model[tuple(ifos)]
 
-    amplfi_psd_strain, amplfi_strain = input_buffer.get_amplfi_data(
-        event.gpstime, ifos, psd_length
+    amplfi_asd_strain, amplfi_strain = input_buffer.get_amplfi_data(
+        event.gpstime, ifos, asd_length
     )
     descaled_samples, whitened, asds, freqs = run_amplfi(
         amplfi_strain,
-        amplfi_psd_strain,
+        amplfi_asd_strain,
         samples_per_event=samples_per_event,
         spectral_density=spectral_density,
         amplfi_whitener=amplfi_whitener,
@@ -124,7 +124,7 @@ def process_event(
     shared_samples[:] = descaled_samples.cpu().numpy().flatten()
     amplfi_queue.put((event, ifos))
 
-    # save nn output, amplfi psds, and amplfi whitened strain
+    # save nn output, amplfi asds, and amplfi whitened strain
     buffer_outdir = outdir / "events" / event.event_dir
     buffer_outdir.mkdir(exist_ok=True, parents=True)
     logging.info(f"Writing output buffer to {buffer_outdir}")
@@ -150,7 +150,7 @@ def search(
         tuple[str, ...], tuple[FlowArchitecture, ChannelWiseScaler]
     ],
     spectral_density: SpectralDensity,
-    amplfi_psd_length: float,
+    amplfi_asd_length: float,
     amplfi_whitener: Whiten,
     samples_per_event: int,
     shared_samples: Array,
@@ -222,7 +222,7 @@ def search(
                         samples_per_event,
                         spectral_density,
                         amplfi_whitener,
-                        amplfi_psd_length,
+                        amplfi_asd_length,
                         shared_samples,
                         outdir,
                         device,
@@ -301,13 +301,13 @@ def search(
         # and we had enough previous to build whitening filter
         # search for events in the integrated output
         event = None
-        if snapshotter.full_psd_present and hl_ready:
+        if snapshotter.full_asd_present and hl_ready:
             logging.debug("Searching for event...")
             event = searcher.search(significance_outputs, timing_outputs, t0)
 
         # record what we were able to do with this block
         segment_writer.update(
-            pipeline_state(hl_ready, snapshotter.full_psd_present), t0, ready
+            pipeline_state(hl_ready, snapshotter.full_asd_present), t0, ready
         )
 
         # if we found an event, process it!
@@ -328,7 +328,7 @@ def search(
                 samples_per_event,
                 spectral_density,
                 amplfi_whitener,
-                amplfi_psd_length,
+                amplfi_asd_length,
                 shared_samples,
                 outdir,
                 device,
@@ -353,14 +353,17 @@ def main(
     kernel_length: float,
     online_inference_rate: float,
     offline_inference_rate: float,
-    psd_length: float,
-    amplfi_psd_length: float,
+    asd_length: float,
+    amplfi_asd_length: float,
     amplfi_kernel_length: float,
     event_position: float,
     fduration: float,
     amplfi_fduration: float,
     integration_window_length: float,
     astro_event_rate: float,
+    source_prior: Callable,
+    astro_rate_index: float,
+    astro_rate_redshift: float,
     data_source: Literal["frames", "arrakis"] = "frames",
     augmentor: torch.nn.Module | None = None,
     state_channels: list[str] | None = None,
@@ -431,11 +434,11 @@ def main(
             Optional augmentor module that performs augmentation
             of the input data that need to be analyzed by Aframe.
             If not provided, no augmentation will be performed.
-        psd_length:
-            Length of PSD estimation window in seconds for PSD
+        asd_length:
+            Length of ASD estimation window in seconds for ASD
             used to whiten aframe data
-        amplfi_psd_length:
-            Length of PSD estimation window in seconds for PSD
+        amplfi_asd_length:
+            Length of ASD estimation window in seconds for ASD
             used to whiten amplfi data
         amplfi_kernel_length:
             Length of AMPLFI analysis window in seconds
@@ -449,7 +452,15 @@ def main(
         integration_window_length:
             Length of output integration window in seconds
         astro_event_rate:
-            Prior on rate of astrophysical events in units Gpc^-3 yr^-1
+            Prior on rate of astrophysical events in units Gpc^-3 yr^-1,
+            at redshift `astro_rate_redshift`
+        source_prior:
+            Function that returns the prior the p_astro injections were
+            drawn from, given a cosmology
+        astro_rate_index:
+            Power-law index of the astrophysical event rate in (1 + z)
+        astro_rate_redshift:
+            Redshift at which `astro_event_rate` is quoted
         fftlength:
             FFT length in seconds (defaults to kernel_length + fduration)
         highpass:
@@ -597,7 +608,7 @@ def main(
         reload_buffer=MIN_VALID_LIFETIME,
     )
     fftlength = fftlength or kernel_length + fduration
-    logging.info(f"Using fftlength {fftlength} for PSD estimation")
+    logging.info(f"Using fftlength {fftlength} for ASD estimation")
 
     # initialize multiprocessing Array that will be used
     # to pass amplfi samples between different subprocesses
@@ -696,6 +707,9 @@ def main(
         foreground_path,
         rejected_path,
         astro_event_rate,
+        source_prior,
+        astro_rate_index,
+        astro_rate_redshift,
         gdb,
         outdir,
     )
@@ -767,7 +781,7 @@ def main(
     )
 
     stream_outputs = StreamOutputs(
-        online_inference_rate, fduration, integration_window_length, psd_length
+        online_inference_rate, fduration, integration_window_length, asd_length
     )
     output_buffer = OutputBuffer(
         stream_outputs=stream_outputs,
@@ -831,7 +845,7 @@ def main(
     # Hard-coding number of channels until Aframe is generalized
     snapshotter = OnlineSnapshotter(
         num_channels=2,
-        psd_length=psd_length,
+        asd_length=asd_length,
         kernel_length=kernel_length,
         fduration=fduration,
         sample_rate=sample_rate,
@@ -872,7 +886,7 @@ def main(
     warmup_amplfi(
         ifos_to_model,
         amplfi_kernel_length,
-        amplfi_psd_length,
+        amplfi_asd_length,
         sample_rate,
         amplfi_highpass,
         samples_per_event,
@@ -895,7 +909,7 @@ def main(
             aframe=aframe,
             ifos_to_model=ifos_to_model,
             spectral_density=spectral_density,
-            amplfi_psd_length=amplfi_psd_length,
+            amplfi_asd_length=amplfi_asd_length,
             amplfi_whitener=amplfi_whitener,
             samples_per_event=samples_per_event,
             shared_samples=shared_samples,
