@@ -131,7 +131,7 @@ class SnrRescaler(torch.nn.Module):
 
         # reweight the amplitude of the IFO responses
         # in order to achieve the target SNRs
-        target_snrs.to(snrs.device)
+        target_snrs = target_snrs.to(snrs.device)
         weights = target_snrs / snrs
         return responses * weights.view(-1, 1, 1)
 
