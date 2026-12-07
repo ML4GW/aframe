@@ -40,7 +40,7 @@ def infer_local(
     start = time.perf_counter()
     for update in tqdm(sequence):
         loaded = time.perf_counter()
-        outputs.append(client.infer_streams(update, sequence.psd_source))
+        outputs.append(client.infer_streams(update, sequence.asd_source))
         model_time += time.perf_counter() - loaded
     inferred = time.perf_counter()
 
@@ -51,7 +51,7 @@ def infer_local(
     peak = torch.cuda.max_memory_allocated() / 2**30 if on_gpu else 0.0
     data_time = inferred - start - model_time
     logging.info(
-        f"Inferred {len(sequence.psd_source)} streams in "
+        f"Inferred {len(sequence.asd_source)} streams in "
         f"{end - start:.1f} s: {data_time:.1f} s loading data, "
         f"{model_time:.1f} s in the model, {end - inferred:.1f} s "
         f"postprocessing. Peak GPU memory {peak:.2f} GiB"
@@ -151,8 +151,8 @@ def infer_triton(
         `(background events, recovered injections, background outputs,
           foreground outputs or None)`.
     """
-    psd_source = sequence.psd_source
-    num_streams = len(psd_source)
+    asd_source = sequence.asd_source
+    num_streams = len(asd_source)
     triton_outputs = TritonOutputs(
         num_streams,
         len(sequence),
@@ -168,7 +168,7 @@ def infer_triton(
     deadline = time.monotonic()
 
     # Pass each stream to the server in the expected format: a pair of arrays,
-    # stacked, with the first being used for PSD estimation and the second
+    # stacked, with the first being used for ASD estimation and the second
     # actually being handed to the model.
     for step, update in enumerate(tqdm(sequence)):
         sequence_start = step == 0
@@ -176,7 +176,7 @@ def infer_triton(
         deadline = _throttle(deadline, interval)
         for i in range(num_streams):
             client.infer(
-                np.stack([update[psd_source[i]], update[i]], axis=0),
+                np.stack([update[asd_source[i]], update[i]], axis=0),
                 request_id=step,
                 sequence_id=base_id + i,
                 sequence_start=sequence_start,

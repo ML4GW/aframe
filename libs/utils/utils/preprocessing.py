@@ -21,7 +21,7 @@ class BackgroundSnapshotter(torch.nn.Module):
     continuous data streams in chunks.
 
     Args:
-        psd_length (float): Length of PSD data in seconds.
+        asd_length (float): Length of ASD data in seconds.
         kernel_length (float): Length of kernel/window in seconds.
         fduration (float): Duration of whitening filter in seconds.
         sample_rate (float): Sampling rate of data in Hz.
@@ -29,7 +29,7 @@ class BackgroundSnapshotter(torch.nn.Module):
 
     Example:
         >>> snapshotter = BackgroundSnapshotter(
-        ...     psd_length=64, kernel_length=8, fduration=1,
+        ...     asd_length=64, kernel_length=8, fduration=1,
         ...     sample_rate=2048, inference_sampling_rate=16
         ... )
         >>> update = torch.randn(128, 2, 16384)  # (batch, channels, samples)
@@ -39,15 +39,15 @@ class BackgroundSnapshotter(torch.nn.Module):
 
     def __init__(
         self,
-        psd_length,
+        asd_length,
         kernel_length,
         fduration,
         sample_rate,
         inference_sampling_rate,
     ) -> None:
         super().__init__()
-        # Calculate total state length accounting for PSD, kernel, and filter
-        state_length = kernel_length + fduration + psd_length
+        # Calculate total state length accounting for ASD, kernel, and filter
+        state_length = kernel_length + fduration + asd_length
         # Adjust for inference sampling rate granularity
         state_length -= 1 / inference_sampling_rate
         # Convert to number of samples at the given sample rate
@@ -75,36 +75,36 @@ class BackgroundSnapshotter(torch.nn.Module):
         return x, snapshot
 
 
-class PsdEstimator(torch.nn.Module):
+class AsdEstimator(torch.nn.Module):
     """
-    Estimate power spectral density and prepare data for whitening.
+    Estimate amplitude spectral density and prepare data for whitening.
 
     Splits input data into two unequal-length segments: the first segment
-    is used to calculate the PSD via spectral density estimation, and the
+    is used to calculate the ASD via spectral density estimation, and the
     second segment is returned for whitening.
 
     Args:
         length (float): Length of timeseries data in seconds to be returned
-            for whitening. The PSD is calculated from the remaining time
+            for whitening. The ASD is calculated from the remaining time
             at the beginning of the input.
         sample_rate (float): Sampling rate of input data in Hz.
-        fftlength (float): Length of FFTs in seconds when computing the PSD.
+        fftlength (float): Length of FFTs in seconds when computing the ASD.
         window (Tensor, optional): Window function to apply to FFT segments.
             If None, a default window is used. Defaults to None.
         overlap (float, optional): Overlap between FFT windows in seconds.
             If None, defaults to fftlength / 2. Defaults to None.
         average (str, optional): Method for aggregating spectra from
             FFT windows. Either 'mean' or 'median'. Defaults to 'median'.
-        fast (bool, optional): If True, use faster PSD algorithm that is
+        fast (bool, optional): If True, use faster ASD algorithm that is
             inaccurate for the lowest two frequency bins. Safe if highpass
             filtering will be applied later. Defaults to True.
 
     Example:
-        >>> estimator = PsdEstimator(
+        >>> estimator = AsdEstimator(
         ...     length=8.0, sample_rate=2048, fftlength=4.0
         ... )
         >>> X = torch.randn(2, 2, 262144)  # (batch, channels, time)
-        >>> X, psds = estimator(X)
+        >>> X, asds = estimator(X)
     """
 
     def __init__(
@@ -126,10 +126,10 @@ class PsdEstimator(torch.nn.Module):
 
     def forward(self, X: Tensor) -> tuple[Tensor, Tensor]:
         """
-        Split data into PSD estimation and whitening segments.
+        Split data into ASD estimation and whitening segments.
 
         Handles the case where input data has two batch elements,
-        using the first for PSD calculation and the second for whitening.
+        using the first for ASD calculation and the second for whitening.
 
         Args:
             X (Tensor): Input data to split
@@ -137,7 +137,7 @@ class PsdEstimator(torch.nn.Module):
         Returns:
             tuple[Tensor, Tensor]:
                 - x: Data segment for whitening
-                - psds: Estimated power spectral densities
+                - asds: Estimated amplitude spectral densities
         """
         # Split data into segments
         splits = [X.size(-1) - self.size, self.size]
@@ -145,25 +145,25 @@ class PsdEstimator(torch.nn.Module):
 
         # if we have 2 batch elements in our input data,
         # it will be assumed that the 0th element is data
-        # being used to calculate the psd to whiten the
+        # being used to calculate the asd to whiten the
         # 1st element. Used when we want to use raw background
-        # data to calculate the PSDs to whiten data with injected signals
+        # data to calculate the ASDs to whiten data with injected signals
         if X.ndim == 3 and X.size(0) == 2:
-            # 0th background element is used to calculate PSDs
+            # 0th background element is used to calculate ASDs
             background = background[0]
             # 1st element is the data to be whitened
             X = X[1]
 
-        # Calculate PSDs from background segment
-        psds = self.spectral_density(background.double())
-        return X, psds
+        # Calculate ASDs from background segment
+        asds = self.spectral_density(background)
+        return X, asds
 
 
 class BatchWhitener(torch.nn.Module):
     """
-    Calculate the PSDs and whiten an entire batch of kernels at once.
+    Calculate the ASDs and whiten an entire batch of kernels at once.
 
-    Combines PSD estimation and whitening in a single pass.
+    Combines ASD estimation and whitening in a single pass.
     Optionally applies augmentation and extracts kernels via unfolding.
 
     Args:
@@ -173,7 +173,7 @@ class BatchWhitener(torch.nn.Module):
             Determines the overlap between kernels.
         batch_size (int): Number of kernels to extract from input.
         fduration (float): Duration of the whitening filter in seconds
-        fftlength (float, optional): FFT length for PSD calculation in
+        fftlength (float, optional): FFT length for ASD calculation in
             seconds. If None, defaults to kernel_length + fduration.
         augmentor (Callable, optional): Function to apply augmentation.
             Called with shape (batch, channels, kernel_size). Defaults to None.
@@ -224,8 +224,8 @@ class BatchWhitener(torch.nn.Module):
         size = strides + self.kernel_size + fsize
         length = size / sample_rate
 
-        # Initialize PSD estimator with calculated total length
-        self.psd_estimator = PsdEstimator(
+        # Initialize ASD estimator with calculated total length
+        self.asd_estimator = AsdEstimator(
             length,
             sample_rate,
             fftlength=fftlength,
@@ -238,7 +238,7 @@ class BatchWhitener(torch.nn.Module):
 
     def forward(self, x: Tensor) -> Tensor:
         """
-        Estimate PSD, whiten data, and unfold kernels.
+        Estimate ASD, whiten data, and unfold kernels.
 
         Args:
             x (Tensor): Input data of shape (batch, channels, time) or
@@ -264,10 +264,10 @@ class BatchWhitener(torch.nn.Module):
                 f"but found shape {x.shape}"
             )
 
-        # Estimate PSD and prepare data
-        x, psd = self.psd_estimator(x.double())
-        # Apply whitening using estimated PSD
-        whitened = self.whitener(x, psd)
+        # Estimate ASD and prepare data
+        x, asd = self.asd_estimator(x)
+        # Apply whitening using estimated ASD
+        whitened = self.whitener(x, asd)
 
         # unfold x and then put it into the expected shape.
         # Note that if x has both signal and background
@@ -300,7 +300,7 @@ class MultiModalPreprocessor(torch.nn.Module):
             Determines the overlap between kernels.
         batch_size (int): Number of kernels to extract from input.
         fduration (float): Duration of the whitening filter in seconds.
-        fftlength (float): FFT length for PSD calculation in seconds.
+        fftlength (float): FFT length for ASD calculation in seconds.
         highpass (float, optional): Highpass frequency in Hz. Applied during
             whitening and used for frequency masking. Defaults to None.
         lowpass (float, optional): Lowpass frequency in Hz. Applied during
@@ -342,8 +342,8 @@ class MultiModalPreprocessor(torch.nn.Module):
         size = strides + self.kernel_size + fsize
         length = size / sample_rate
 
-        # Initialize PSD estimator with calculated total length
-        self.psd_estimator = PsdEstimator(
+        # Initialize ASD estimator with calculated total length
+        self.asd_estimator = AsdEstimator(
             length,
             sample_rate,
             fftlength=fftlength,
@@ -397,13 +397,11 @@ class MultiModalPreprocessor(torch.nn.Module):
                 f"but found shape {x.shape}"
             )
 
-        # Estimate PSD and prepare data
-        x, psd = self.psd_estimator(x.double())
-        # Apply whitening using estimated PSD
-        whitened = self.whitener(x, psd)
+        # Estimate ASD and prepare data
+        x, asd = self.asd_estimator(x)
+        # Apply whitening using estimated ASD
+        whitened = self.whitener(x, asd)
 
-        # Calculate amplitude spectral density and interpolate
-        asd = psd**0.5
         asd = asd.float()
         asd = torch.nn.functional.interpolate(
             asd.unsqueeze(0),
@@ -440,7 +438,7 @@ class MultiModalPreprocessor(torch.nn.Module):
 
 class TimeSpectrogramPreprocessor(torch.nn.Module):
     """
-    Calculate the PSDs and whiten an entire batch of kernels at once
+    Calculate the ASDs and whiten an entire batch of kernels at once
     for decimated timeseries and spectrogram of the strain data.
 
     Applies decimation to strain and separates it into desired inputs
@@ -448,7 +446,7 @@ class TimeSpectrogramPreprocessor(torch.nn.Module):
     be split into exactly two parts therefore schedule should be two
     rows defining the start time, stop time, and sample rate.
 
-    Combines PSD estimation and whitening in a single pass.
+    Combines ASD estimation and whitening in a single pass.
 
     Args:
         kernel_length (float): Length of output kernels in seconds.
@@ -457,7 +455,7 @@ class TimeSpectrogramPreprocessor(torch.nn.Module):
             Determines the overlap between kernels.
         batch_size (int): Number of kernels to extract from input.
         fduration (float): Duration of the whitening filter in seconds
-        fftlength (float): FFT length for PSD calculation in seconds.
+        fftlength (float): FFT length for ASD calculation in seconds.
         schedule (list[list[int]]): The schedule specifies which segments of
             the input to keep and at what sampling rate. Each row of the
             schedule has the form: [start_time, end_time, target_sample_rate].
@@ -529,7 +527,7 @@ class TimeSpectrogramPreprocessor(torch.nn.Module):
         fsize = int(fduration * sample_rate)
         size = strides + self.kernel_size + fsize
         length = size / sample_rate
-        self.psd_estimator = PsdEstimator(
+        self.asd_estimator = AsdEstimator(
             length,
             sample_rate,
             fftlength=fftlength,
@@ -571,10 +569,10 @@ class TimeSpectrogramPreprocessor(torch.nn.Module):
                 f"but found shape {x.shape}"
             )
 
-        # Estimate PSD and prepare data
-        x, psd = self.psd_estimator(x.double())
-        # Apply whitening using estimated PSD
-        whitened = self.whitener(x, psd)
+        # Estimate ASD and prepare data
+        x, asd = self.asd_estimator(x)
+        # Apply whitening using estimated ASD
+        whitened = self.whitener(x, asd)
 
         # unfold x and then put it into the expected shape.
         # Note that if x has both signal and background

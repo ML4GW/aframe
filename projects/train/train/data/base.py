@@ -1,8 +1,7 @@
 import glob
 import logging
 import os
-import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 import h5py
@@ -12,7 +11,7 @@ from ml4gw.augmentations import SignalInverter, SignalReverser
 from ml4gw.dataloading import Hdf5TimeSeriesDataset
 from ml4gw.transforms import Whiten
 from ml4gw.utils.slicing import unfold_windows
-from utils.preprocessing import PsdEstimator
+from utils.preprocessing import AsdEstimator
 
 from train import augmentations as aug
 from train.data.utils import fs as fs_utils
@@ -44,13 +43,7 @@ class ZippedDataset(torch.utils.data.IterableDataset):
         self.minimum = minimum
 
     def __len__(self):
-        lengths = []
-        for dset in self.datasets:
-            try:
-                lengths.append(len(dset))
-            except Exception as e:
-                raise e from None
-        return self.minimum or min(lengths)
+        return self.minimum or min(len(dset) for dset in self.datasets)
 
     def __iter__(self):
         return zip(*self.datasets, strict=False)
@@ -104,8 +97,8 @@ class BaseAframeDataset(pl.LightningDataModule):
             response, in seconds. `fduration / 2` seconds
             worth of data will be cropped from the edges
             of the whitened timeseries.
-        psd_length:
-            Length in seconds of the PSD used for whitening.
+        asd_length:
+            Length in seconds of the ASD used for whitening.
         waveform_prob:
             Probability that a batch element will contain a waveform.
         left_pad:
@@ -115,7 +108,7 @@ class BaseAframeDataset(pl.LightningDataModule):
             Length in seconds of the minimum gap between the right
             edge of whitened kernel and coalescence point of the signal.
         fftlength:
-            Length in seconds of the FFT used for PSD estimation.
+            Length in seconds of the FFT used for ASD estimation.
             If `None`, will use the length of the kernel + fduration.
         highpass:
             Highpass filter frequency in Hz.
@@ -143,8 +136,6 @@ class BaseAframeDataset(pl.LightningDataModule):
         chunk_size:
             Number of waveforms to load in each chunk.
             Not used if generating waveforms during training.
-        verbose:
-            Whether to log debug information during training.
     """
 
     def __init__(
@@ -164,7 +155,7 @@ class BaseAframeDataset(pl.LightningDataModule):
         batch_size: int,
         kernel_length: float,
         fduration: float,
-        psd_length: float,
+        asd_length: float,
         # augmentation args
         waveform_prob: float = 1,
         left_pad: float = 0,
@@ -172,7 +163,7 @@ class BaseAframeDataset(pl.LightningDataModule):
         fftlength: float | None = None,
         highpass: float | None = None,
         lowpass: float | None = None,
-        snr_sampler: TransformedDist | Callable[[int], Tensor] | None = None,
+        snr_sampler: TransformedDist | aug.SnrSampler | None = None,
         # validation args
         valid_stride: float | None = None,
         num_valid_views: int = 4,
@@ -182,10 +173,8 @@ class BaseAframeDataset(pl.LightningDataModule):
         # dataloading args
         chunks_per_epoch: int = 1,
         chunk_size: int = 10000,
-        verbose: bool = False,
     ) -> None:
         super().__init__()
-        self.init_logging(verbose)
         self.num_ifos = len(ifos)
         self.max_num_workers = max_num_workers
         self.save_hyperparameters(ignore=["waveform_sampler"])
@@ -200,7 +189,7 @@ class BaseAframeDataset(pl.LightningDataModule):
         # them until self.setup
         self.whitener = None
         self.projector = None
-        self.psd_estimator = None
+        self.asd_estimator = None
         self._on_device = False
 
         self.dec, self.psi, self.phi = dec, psi, phi
@@ -217,15 +206,6 @@ class BaseAframeDataset(pl.LightningDataModule):
             self.hparams.background_dir
         )
         self.waveforms_dir = fs_utils.get_data_dir(self.hparams.waveforms_dir)
-        self.verbose = verbose
-
-    def init_logging(self, verbose: bool):
-        log_format = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-        logging.basicConfig(
-            format=log_format,
-            level=logging.DEBUG if verbose else logging.INFO,
-            stream=sys.stdout,
-        )
 
     def prepare_data(self):
         """
@@ -253,24 +233,6 @@ class BaseAframeDataset(pl.LightningDataModule):
     # ================================================ #
     # Distribution utilities
     # ================================================ #
-    def get_world_size_and_rank(self) -> tuple[int, int]:
-        """
-        Name says it all, but generalizes to the case
-        where we aren't running distributed training.
-        """
-        if not torch.distributed.is_initialized():
-            return 1, 0
-        else:
-            world_size = torch.distributed.get_world_size()
-            rank = torch.distributed.get_rank()
-            return world_size, rank
-
-    def get_logger(self, world_size, rank):
-        logger_name = self.__class__.__name__
-        if world_size > 1:
-            logger_name += f":{rank}"
-        return logging.getLogger(logger_name)
-
     @property
     def device(self):
         """Return the device of the associated lightning module"""
@@ -282,17 +244,7 @@ class BaseAframeDataset(pl.LightningDataModule):
 
     @property
     def batches_per_epoch(self) -> int:
-        world_size, _ = self.get_world_size_and_rank()
-        return self.hparams.batches_per_epoch // world_size
-
-    # TODO: can probably make this CLI configurable at some point
-    @property
-    def psd_window(self):
-        """
-        Window applied to fft segments during psd estimation
-        If left as `None` `SpectralDensity` will use a hann window
-        """
-        return None
+        return self.hparams.batches_per_epoch // self.trainer.world_size
 
     @property
     def sample_length(self) -> float:
@@ -300,7 +252,7 @@ class BaseAframeDataset(pl.LightningDataModule):
         return (
             self.hparams.kernel_length
             + self.hparams.fduration
-            + self.hparams.psd_length
+            + self.hparams.asd_length
         )
 
     @property
@@ -365,11 +317,6 @@ class BaseAframeDataset(pl.LightningDataModule):
         )
 
         return train_fnames, valid_fnames
-
-    @property
-    def val_batch_size(self):
-        """Use larger batch sizes when we don't need gradients."""
-        return int(1 * self.hparams.batch_size)
 
     @property
     def num_workers(self):
@@ -448,11 +395,10 @@ class BaseAframeDataset(pl.LightningDataModule):
         """
         window_length = self.hparams.kernel_length + self.hparams.fduration
         fftlength = self.hparams.fftlength or window_length
-        self.psd_estimator = PsdEstimator(
+        self.asd_estimator = AsdEstimator(
             window_length,
             self.hparams.sample_rate,
             fftlength,
-            window=self.psd_window,
             fast=self.hparams.highpass is not None,
             average="median",
         )
@@ -480,8 +426,11 @@ class BaseAframeDataset(pl.LightningDataModule):
         return dec, psi, phi
 
     def setup(self, stage: str) -> None:
-        world_size, rank = self.get_world_size_and_rank()
-        self._logger = self.get_logger(world_size, rank)
+        world_size, rank = self.trainer.world_size, self.trainer.global_rank
+        logger_name = self.__class__.__name__
+        if world_size > 1:
+            logger_name += f":{rank}"
+        self._logger = logging.getLogger(logger_name)
         self.train_fnames, self.valid_fnames = self.train_val_split()
 
         with h5py.File(self.train_fnames[0], "r") as f:
@@ -510,16 +459,12 @@ class BaseAframeDataset(pl.LightningDataModule):
             self.hparams.sample_rate,
             self.sample_length,
             self.hparams.valid_stride,
-            self.val_batch_size,
+            self.hparams.batch_size,
         )
 
         self.val_waveforms = self.waveform_sampler.get_val_waveforms(
             world_size, rank
         )
-        if self.waveforms_from_disk:
-            self.waveform_sampler.get_train_waveforms(
-                world_size, rank, self.device
-            )
         self._logger.info("Initial dataloading complete")
 
         # now define some of the augmentation transforms
@@ -580,6 +525,18 @@ class BaseAframeDataset(pl.LightningDataModule):
             batch = (shift, X_bg, X_fg)
         return batch
 
+    def sample_train_batch(
+        self, device: torch.device
+    ) -> tuple[Tensor | tuple[Tensor, ...], Tensor | None]:
+        """
+        Get one training batch with the same augmentations and injections
+        as applied during training.
+        """
+        batch = next(iter(self.trainer.train_dataloader))
+        batch = self.on_before_batch_transfer(batch, 0)
+        batch = self.transfer_batch_to_device(batch, device, 0)
+        return self.on_after_batch_transfer(batch, 0)
+
     @torch.no_grad()
     def inject(self, X):
         """
@@ -608,7 +565,7 @@ class BaseAframeDataset(pl.LightningDataModule):
             signals: A tensor of signals to inject
 
         Returns:
-            raw strain background kernels, injected kernels, and psds
+            raw strain background kernels, injected kernels, and asds
         """
 
         # unfold the background data into kernels
@@ -616,8 +573,8 @@ class BaseAframeDataset(pl.LightningDataModule):
         stride = int(self.hparams.valid_stride * self.hparams.sample_rate)
         background = unfold_windows(background, sample_size, stride=stride)
 
-        # split data into kernel and psd data and estimate psd
-        X, psd = self.psd_estimator(background)
+        # split data into kernel and asd data and estimate asd
+        X, asd = self.asd_estimator(background)
 
         # sometimes at the end of a segment, there won't be
         # enough background kernels and so we'll have to inject
@@ -627,7 +584,7 @@ class BaseAframeDataset(pl.LightningDataModule):
             signals = signals[: len(X)]
         else:
             X = X[::step][: len(signals)]
-            psd = psd[::step][: len(signals)]
+            asd = asd[::step][: len(signals)]
 
         # create `num_view` instances of the injection on top of
         # the background, each showing a different, overlapping
@@ -658,7 +615,7 @@ class BaseAframeDataset(pl.LightningDataModule):
             X_inj.append(injected)
         X_inj = torch.stack(X_inj)
 
-        return X, X_inj, psd
+        return X, X_inj, asd
 
     def val_dataloader(self) -> ZippedDataset:
         """
@@ -731,10 +688,8 @@ class BaseAframeDataset(pl.LightningDataModule):
         )
         # calculate how many batches we'll sample from each chunk
         # based on requested chunks per epoch and batches per epoch
-        world_size, _ = self.get_world_size_and_rank()
-        batches_per_epoch = self.hparams.batches_per_epoch // world_size
         batches_per_chunk = (
-            int(batches_per_epoch // self.hparams.chunks_per_epoch) + 1
+            int(self.batches_per_epoch // self.hparams.chunks_per_epoch) + 1
         )
         self._logger.info(
             f"Training on pool of {waveform_loader.total} waveforms. "

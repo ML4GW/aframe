@@ -109,7 +109,7 @@ class ShiftBatchSequence:
         shift, followed by the injected copy of each shift in
         `injected_idx`.
 
-        `psd_source` says which stream's PSD each stream is
+        `asd_source` says which stream's ASD each stream is
         whitened with, and `results` turns the outputs of all the steps
         into each shift's events. A shift without injections gets an empty
         set of recovered injections.
@@ -192,11 +192,11 @@ class ShiftBatchSequence:
         )
 
     @property
-    def psd_source(self) -> list[int]:
+    def asd_source(self) -> list[int]:
         """For each stream, the index of the stream used to estimate
-        the PSD used for whitening."""
-        # The background streams come first and each uses its own PSD. The
-        # injected streams come after, each using the PSD of its shift's
+        the ASD used for whitening."""
+        # The background streams come first and each uses its own ASD. The
+        # injected streams come after, each using the ASD of its shift's
         # background.
         num_shifts = len(self.shifts)
         return list(range(num_shifts)) + list(self.injected_idx)
@@ -323,7 +323,7 @@ class RnPStreamSequence:
             yield x[None]
 
     @property
-    def psd_source(self) -> list[int]:
+    def asd_source(self) -> list[int]:
         return [0]
 
     def results(

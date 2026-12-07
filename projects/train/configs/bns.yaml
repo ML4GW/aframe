@@ -27,13 +27,12 @@ model:
     weight_decay: 0.0
     learning_rate: 0.000585
     pct_lr_ramp: 0.115
-    # early stop
-    patience: null
 data:
   class_path: train.data.supervised.SpectrogramDomainSupervisedAframeDataset
   init_args:
     # loading args
-    # data_dir:
+    # background_dir:
+    # waveforms_dir:
     # ifos:
     batches_per_epoch: 200
     chunk_size: 10000
@@ -41,7 +40,7 @@ data:
     # preprocessing args
     batch_size: 576
     # kernel_length:
-    psd_length: 8
+    asd_length: 8
     # fduration:
     # highpass: 
     # lowpass: 
@@ -71,6 +70,24 @@ data:
          # max_snr: 100
          # alpha: -3
          # decay_steps: 989
+    # See train.yaml for loading waveforms from disk vs generating them
+    waveform_sampler:
+      class_path: train.data.waveforms.WaveformLoader
+    # Extrinsic parameter distributions
+    dec:
+      class_path: ml4gw.distributions.Cosine
+    psi:
+      class_path: torch.distributions.Uniform
+      init_args:
+        low: 0
+        high: 3.14159
+        validate_args: false
+    phi:
+      class_path: torch.distributions.Uniform
+      init_args:
+        low: 0
+        high: 6.28318
+        validate_args: false
     # validation args
     valid_stride: 0.5
     num_valid_views: 5

@@ -48,10 +48,10 @@ class EventAnalyzer:
     Re-runs inference around events exactly as the pipeline did.
 
     Offline inference streams each background file from its start in
-    batches, whitening each batch with a PSD from the data before it, so
+    batches, whitening each batch with an ASD from the data before it, so
     a detection statistic depends on where the batch boundaries fall.
     `analyze` replays those batches using `utils.streaming`, starting
-    early enough that every batch it returns has full PSD history, or at
+    early enough that every batch it returns has full ASD history, or at
     the start of the stream, where the pipeline also started from an
     empty state.
     """
@@ -61,7 +61,7 @@ class EventAnalyzer:
         model: torch.nn.Module,
         strain_dir: Path,
         response_set: Path,
-        psd_length: float,
+        asd_length: float,
         kernel_length: float,
         sample_rate: float,
         fduration: float,
@@ -88,7 +88,7 @@ class EventAnalyzer:
         ).to(device)
 
         self.snapshotter = BackgroundSnapshotter(
-            psd_length=psd_length,
+            asd_length=asd_length,
             kernel_length=kernel_length,
             fduration=fduration,
             sample_rate=sample_rate,
@@ -96,7 +96,7 @@ class EventAnalyzer:
         ).to(device)
 
         self.stream_outputs = StreamOutputs(
-            inference_sampling_rate, fduration, integration_length, psd_length
+            inference_sampling_rate, fduration, integration_length, asd_length
         )
         self.response_set = response_set
         self.strain_dir = strain_dir
@@ -204,7 +204,7 @@ class EventAnalyzer:
             t1 = t0 + size / self.sample_rate
             waveforms = self.injections(t0, t1, shifts)
             injected = waveforms.inject(X.copy(), t0)
-        # whiten the second element with the PSD of the first
+        # whiten the second element with the ASD of the first
         # to match what we do in infer
         X = torch.tensor(np.stack([X, injected]), device=self.device)
 

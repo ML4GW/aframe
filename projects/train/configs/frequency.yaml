@@ -1,0 +1,158 @@
+# commented args represent values filled out
+# by train task at run time. To build a functional
+# standalone config, add these in.
+ 
+# To start training from a checkpoint, uncomment the below argument
+# and specify a path to the desired checkpoint
+# ckpt_path: ""
+model:
+  class_path: train.model.SupervisedAframe
+  init_args:
+    # architecture
+    arch:
+      class_path: architectures.supervised.SupervisedFrequencyDomainResNet
+      init_args:
+        layers: [3, 4, 6, 3]
+        norm_layer:
+          class_path: ml4gw.nn.norm.GroupNorm1D
+          init_args:
+            num_groups: 16
+    metric:
+      class_path: train.metrics.TimeSlideAUROC
+      init_args:
+        max_fpr: 1e-3
+        pool_length: 8
+
+    # optimization params
+    weight_decay: 0.0
+    learning_rate: 0.000585
+    pct_lr_ramp: 0.115
+data:
+  class_path: train.data.supervised.FrequencyDomainSupervisedAframeDataset
+  init_args:
+    # loading args
+    # background_dir:
+    # waveforms_dir:
+    # ifos:
+
+    # dataloading args
+    batch_size: 384
+    batches_per_epoch: 3700
+    num_files_per_batch: 10
+    # Used for loading waveforms from disk
+    chunks_per_epoch: 10
+    chunk_size: 10000
+
+    # preprocessing args
+    # kernel_length:
+    asd_length: 8
+    # fduration:
+    # highpass: 
+    # lowpass: 
+    fftlength: null
+
+    # augmentation args
+    waveform_prob: 0.277
+    swap_prob: 0.014
+    mute_prob: 0.055
+    left_pad: 0.25
+    right_pad: 0.05
+    snr_sampler:
+      class_path: ml4gw.distributions.PowerLaw
+      init_args: 
+        minimum: 4
+        maximum: 100
+        index: -3
+      # uncomment below and comment above for 
+      # snr scheduling
+      # class_path: train.augmentations.SnrSampler
+      # init_args:
+         # max_min_snr: 12
+         # min_min_snr: 4
+         # max_snr: 100
+         # alpha: -3
+         # decay_steps: 989
+    # If loading waveforms from disk, waveform_sampler should be
+    # an instance of train.data.waveforms.WaveformLoader
+    # If using snakemake pipeline, training and validation waveform
+    # files will be mapped to the waveforms/train directtory in the run directory.
+    # For non pipeline training, you can specify the paths to the waveform files.
+    waveform_sampler:
+      class_path: train.data.waveforms.WaveformLoader
+      # init_args:
+      #   val_waveform_files:
+      #     - /path/to/run/waveforms/train/val_waveforms/val_waveforms_{population}.hdf5
+      #   training_waveform_files:
+      #     - /path/to/run/waveforms/train/training_waveforms/training_waveforms_{population}.hdf5
+    # waveform_sampler: 
+    #   class_path: train.data.waveforms.generator.cbc.CBCGenerator
+    #   init_args:
+    #     training_prior: ./training_prior.yaml
+    #     val_waveform_files:
+    #       - /path/to/run/waveforms/train/val_waveforms/val_waveforms_{population}.hdf5
+    #     approximant: ml4gw.waveforms.IMRPhenomPv2
+    #     f_min: 20
+    #     f_ref: 40
+    #     duration: 8
+    # Extrinsic parameter distributions
+    dec: 
+      class_path: ml4gw.distributions.Cosine
+    psi: 
+      class_path: torch.distributions.Uniform
+      init_args:
+        low: 0
+        high: 3.14159
+        validate_args: false
+    phi: 
+      class_path: torch.distributions.Uniform
+      init_args:
+        low: 0
+        high: 6.28318
+        validate_args: false
+    # validation args
+    valid_stride: 0.5
+    num_valid_views: 5
+    valid_livetime: 57600 
+trainer:
+  # W&B alternative:
+  # logger:
+  #   class_path: lightning.pytorch.loggers.WandbLogger
+  #   init_args:
+  #     project: aframe
+  #     name: my-run
+  logger:
+    class_path: lightning.pytorch.loggers.CSVLogger
+    init_args:
+      name: lightning_logs
+      flush_logs_every_n_steps: 10
+  callbacks:
+    # Uncomment below if you want to stop early based on validation score
+    # - class_path: lightning.pytorch.callbacks.EarlyStopping
+    #   init_args:
+    #     monitor: "valid_auroc"
+    #     mode: "max"
+    #     patience:
+
+    # custom model checkpoint for saving and
+    # tracing best model at end of traiing
+    # that will be used for downstream export
+    - class_path: train.callbacks.ModelCheckpoint
+      init_args:
+        monitor: "valid_auroc"
+        mode: "max"
+        save_top_k: 1
+        save_last: true
+        auto_insert_metric_name: false
+    - class_path: train.callbacks.SaveAugmentedBatch
+  # uncomment below if you want to profile
+  # profiler:
+    # class_path: lightning.pytorch.profilers.PyTorchProfiler
+    # dict_kwargs:
+      # profile_memory: true
+  # devices: set by the pipeline from train_gpus / train_num_gpus
+  #precision: 16-mixed
+  accelerator: auto
+  max_epochs: 200
+  check_val_every_n_epoch: 1
+  log_every_n_steps: 20
+  benchmark: true

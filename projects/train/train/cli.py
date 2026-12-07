@@ -1,3 +1,6 @@
+import logging
+import sys
+
 from lightning.pytorch.cli import LightningCLI
 
 from train.callbacks import WandbSaveConfig
@@ -106,6 +109,11 @@ class AframeCLI(LightningCLI):
 
 
 def main(args=None):
+    logging.basicConfig(
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        level=logging.INFO,
+        stream=sys.stdout,
+    )
     cli = AframeCLI(
         AframeBase,
         BaseAframeDataset,

@@ -242,7 +242,7 @@ else:
 
         The number of timeslides is the minimum needed to accumulate
         Tb seconds of background livetime. Branches that are too short to
-        analyze after shifting and PSD burn-in are dropped. Optionally
+        analyze after shifting and ASD burn-in are dropped. Optionally
         includes zero-lag branches. Each branch records the population and
         waveform file of the testing waveform branch with the same file and
         timeslide, which holds all of its injections, or nulls if there is
@@ -262,7 +262,7 @@ else:
             branches_per_job=BRANCHES_PER_JOB,
             Tb=config["Tb"],
             shift_steps=config["shift_steps"],
-            psd_length=config["psd_length"],
+            asd_length=config["asd_length"],
             zero_lag=zero_lag,
             max_duration=config["max_duration"],
             num_testing_signals=config["num_testing_signals"],
@@ -270,11 +270,11 @@ else:
             buffer=config["buffer"],
             waveform_duration=config["waveform_duration"],
         run:
-            def _get_num_timeslides(segments, Tb, shift_step, psd_length):
+            def _get_num_timeslides(segments, Tb, shift_step, asd_length):
                 if Tb == 0:
                     return 0
                 livetime, num_timeslides = 0, 0
-                durations = [stop - start - psd_length for start, stop in segments]
+                durations = [stop - start - asd_length for start, stop in segments]
                 while livetime < Tb:
                     num_timeslides += 1
                     for dur in durations:
@@ -283,13 +283,13 @@ else:
                             livetime += dur
                 return num_timeslides
 
-            psd_length = params.psd_length
+            asd_length = params.asd_length
             chunks = _segment_chunks(input[0])
             num_timeslides = _get_num_timeslides(
                 [(start, start + duration) for start, duration in chunks],
                 params.Tb,
                 max(params.shift_steps),
-                psd_length,
+                asd_length,
             )
             # (start, duration, timeslide) -> population
             waveform_branches = {b[:3]: b[3] for b in testing_waveform_branches()}
@@ -310,7 +310,7 @@ else:
                 for timeslide in timeslides:
                     shifts = timeslide_shifts(timeslide)
                     if not _is_analyzeable_segment(
-                        start, start + duration, shifts, psd_length
+                        start, start + duration, shifts, asd_length
                     ):
                         continue
                     branch = (start, duration, timeslide)
@@ -372,7 +372,7 @@ _group_common_params = dict(
     sample_rate=config["sample_rate"],
     inference_sampling_rate=config["inference_sampling_rate"],
     batch_size=config["inference_batch_size"],
-    psd_length=config["psd_length"],
+    asd_length=config["asd_length"],
     fduration=config["fduration"],
     integration_window_length=config["integration_window_length"],
     cluster_window_length=config["cluster_window_length"],
@@ -393,7 +393,7 @@ _GROUP_SHELL_SUFFIX = (
     + " --sample_rate {params.sample_rate}"
     " --inference_sampling_rate {params.inference_sampling_rate}"
     " --batch_size {params.batch_size}"
-    " --psd_length {params.psd_length}"
+    " --asd_length {params.asd_length}"
     " --fduration {params.fduration}"
     " --integration_window_length {params.integration_window_length}"
     " --cluster_window_length {params.cluster_window_length}"

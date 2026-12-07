@@ -33,7 +33,7 @@ class App:
         mass_combos: list[tuple],
         source_prior: Callable,
         kernel_length: float,
-        psd_length: float,
+        asd_length: float,
         highpass: float,
         lowpass: float,
         batch_size: int,
@@ -62,7 +62,7 @@ class App:
         self.mass_combos = mass_combos
         self.source_prior, _ = source_prior()
         self.kernel_length = kernel_length
-        self.psd_length = psd_length
+        self.asd_length = asd_length
         self.highpass = highpass
         self.lowpass = lowpass
         self.batch_size = batch_size

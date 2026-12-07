@@ -14,7 +14,7 @@ inference_sampling_rate: 16
 sample_rate: 2048
 batch_size: 128
 fduration: 2
-psd_length: 64
+asd_length: 64
 preprocessor:
   class_path: utils.preprocessing.TimeSpectrogramPreprocessor
   init_args:

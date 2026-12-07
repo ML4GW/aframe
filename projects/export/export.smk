@@ -53,7 +53,7 @@ snakemake is invoked.
         batch_size=config["inference_batch_size"],
         fduration=config["fduration"],
         fftlength=config["fftlength"] or "null",
-        psd_length=config["psd_length"],
+        asd_length=config["asd_length"],
         highpass=config["highpass"],
         lowpass=config["lowpass"] or "null",
         streams_per_gpu=config["streams_per_gpu"],
@@ -72,7 +72,7 @@ snakemake is invoked.
         " --inference_sampling_rate {params.inference_sampling_rate}"
         " --batch_size {params.batch_size}"
         " --fduration {params.fduration}"
-        " --psd_length {params.psd_length}"
+        " --asd_length {params.asd_length}"
         " --streams_per_gpu {params.streams_per_gpu}"
         # the rest of the preprocessor's arguments are linked from the above
         " --preprocessor.init_args.fftlength {params.fftlength}"

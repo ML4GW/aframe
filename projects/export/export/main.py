@@ -31,7 +31,7 @@ def export(
     sample_rate: float,
     batch_size: int,
     fduration: float,
-    psd_length: float,
+    asd_length: float,
     preprocessor: torch.nn.Module,
     streams_per_gpu: int = 1,
     num_outputs: int | None = 1,
@@ -79,8 +79,8 @@ def export(
             Number of kernels per batch
         fduration:
             Length of the time-domain whitening filter in seconds
-        psd_length:
-            Length of background time in seconds to use for PSD
+        asd_length:
+            Length of background time in seconds to use for ASD
             calculation
         preprocessor:
             PyTorch module that defines how data from the snapshotter
@@ -190,7 +190,7 @@ def export(
             input_shape_dict,
             batch_size,
             num_ifos,
-            psd_length=psd_length,
+            asd_length=asd_length,
             sample_rate=sample_rate,
             kernel_length=kernel_length,
             inference_sampling_rate=inference_sampling_rate,

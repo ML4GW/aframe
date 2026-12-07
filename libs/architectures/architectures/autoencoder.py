@@ -37,11 +37,13 @@ class ConvolutionalAutoencoder(
     def __init__(
         self,
         num_ifos: int,
+        sample_rate: float,
+        kernel_length: float,
         encode_channels: Sequence[int],
         kernel_size: int,
         stride: int = 1,
-        activation: torch.nn.Module = torch.nn.ReLU,
-        output_activation: torch.nn.Module | None = None,
+        activation: Module = torch.nn.ReLU,
+        output_activation: Module | None = None,
         norm: Module = torch.nn.BatchNorm1d,
         skip_connection: SkipConnection | None = None,
     ) -> None:

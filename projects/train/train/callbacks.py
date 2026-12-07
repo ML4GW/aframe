@@ -1,17 +1,24 @@
 import io
-import os
 import shutil
 
+import fsspec
 import h5py
-import s3fs
 import torch
-from botocore.exceptions import ClientError, ConnectTimeoutError
 from lightning import pytorch as pl
 from lightning.pytorch.callbacks import Callback
 from lightning.pytorch.loggers import WandbLogger
 from lightning.pytorch.utilities import grad_norm
 
-BOTO_RETRY_EXCEPTIONS = (ClientError, ConnectTimeoutError)
+
+def write_hdf5(path: str, datasets: dict[str, torch.Tensor]) -> None:
+    """Write tensors to an HDF5 file at a local or s3:// path."""
+    # build the file in memory, since s3 files can't seek
+    with io.BytesIO() as buffer:
+        with h5py.File(buffer, "w") as f:
+            for name, x in datasets.items():
+                f[name] = x.cpu().numpy()
+        with fsspec.open(path, "wb") as f:
+            f.write(buffer.getvalue())
 
 
 class WandbSaveConfig(pl.cli.SaveConfigCallback):
@@ -71,22 +78,11 @@ class ModelCheckpoint(pl.callbacks.ModelCheckpoint):
         # which rejects the pickled distribution objects
         # (e.g. ml4gw.distributions.Cosine) in the saved hyperparameters.
         # Set weights_only=False and load the state_dict into pl_module.
-        ckpt = torch.load(
-            self.best_model_path, map_location="cpu", weights_only=False
-        )
+        with fsspec.open(self.best_model_path, "rb") as f:
+            ckpt = torch.load(f, map_location="cpu", weights_only=False)
         pl_module.load_state_dict(ckpt["state_dict"])
 
-        device = pl_module.device
-        # Handle the case of loading training waveforms from disk
-        if trainer.datamodule.waveforms_from_disk:
-            [X], waveforms = next(iter(trainer.train_dataloader))
-            X = X.to(device)
-            waveforms = waveforms.to(device)
-            X, _ = trainer.datamodule.inject(X, waveforms)
-        else:
-            [X] = next(iter(trainer.train_dataloader))
-            X = X.to(device)
-            X, _ = trainer.datamodule.inject(X)
+        X, _ = trainer.datamodule.sample_train_batch(pl_module.device)
 
         example = X if isinstance(X, tuple) else (X,)
         example = tuple(x.cpu() for x in example)
@@ -107,19 +103,14 @@ class ModelCheckpoint(pl.callbacks.ModelCheckpoint):
             )
 
         save_dir = trainer.logger.save_dir
-        if save_dir.startswith("s3://"):
-            s3 = s3fs.S3FileSystem()
-            for filename, artifact in artifacts.items():
-                with s3.open(f"{save_dir}/{filename}", "wb") as f:
-                    torch.export.save(artifact, f)
-            s3.copy(self.best_model_path, f"{save_dir}/best.ckpt")
-        else:
-            for filename, artifact in artifacts.items():
-                with open(os.path.join(save_dir, filename), "wb") as f:
-                    torch.export.save(artifact, f)
-            shutil.copy(
-                self.best_model_path, os.path.join(save_dir, "best.ckpt")
-            )
+        for filename, artifact in artifacts.items():
+            with fsspec.open(f"{save_dir}/{filename}", "wb") as f:
+                torch.export.save(artifact, f)
+        with (
+            fsspec.open(self.best_model_path, "rb") as src,
+            fsspec.open(f"{save_dir}/best.ckpt", "wb") as dst,
+        ):
+            shutil.copyfileobj(src, dst)
 
 
 class SaveAugmentedBatch(Callback):
@@ -129,21 +120,16 @@ class SaveAugmentedBatch(Callback):
             device = pl_module.device
             save_dir = trainer.logger.save_dir
 
-            # build training batch by hand
-            # Handle the case of loading training waveforms from disk
-            if trainer.datamodule.waveforms_from_disk:
-                [X], waveforms = next(iter(trainer.train_dataloader))
-                X = X.to(device)
-                waveforms = waveforms.to(device)
-                X, y = trainer.datamodule.inject(X, waveforms)
-            else:
-                [X] = next(iter(trainer.train_dataloader))
-                X = X.to(device)
-                X, y = trainer.datamodule.inject(X)
+            X, y = trainer.datamodule.sample_train_batch(device)
             # If X is not a tuple, make it one for consistency
             # of format for saving to file below
             if not isinstance(X, tuple):
                 X = (X,)
+            batch = {f"input_{i}": x for i, x in enumerate(X)}
+            # unsupervised models have no labels
+            if y is not None:
+                batch["y"] = y
+            write_hdf5(f"{save_dir}/batch.hdf5", batch)
 
             # build val batch by hand
             [background, _, _], [signals] = next(
@@ -160,54 +146,19 @@ class SaveAugmentedBatch(Callback):
                 X_bg = (X_bg,)
             if not isinstance(X_inj, tuple):
                 X_inj = (X_inj,)
-
-            if save_dir.startswith("s3://"):
-                s3 = s3fs.S3FileSystem()
-                with s3.open(f"{save_dir}/batch.hdf5", "wb") as s3_file:
-                    with io.BytesIO() as f:
-                        with h5py.File(f, "w") as h5file:
-                            for i, x in enumerate(X):
-                                h5file[f"input_{i}"] = x.cpu().numpy()
-                            h5file["y"] = y.cpu().numpy()
-                        s3_file.write(f.getvalue())
-
-                with s3.open(f"{save_dir}/val_batch.hdf5", "wb") as s3_file:
-                    with io.BytesIO() as f:
-                        with h5py.File(f, "w") as h5file:
-                            for i, (bg, inj) in enumerate(
-                                zip(X_bg, X_inj, strict=True)
-                            ):
-                                h5file[f"X_bg_{i}"] = bg.cpu().numpy()
-                                h5file[f"X_inj_{i}"] = inj.cpu().numpy()
-                        s3_file.write(f.getvalue())
-            else:
-                with h5py.File(os.path.join(save_dir, "batch.hdf5"), "w") as f:
-                    for i, x in enumerate(X):
-                        f[f"input_{i}"] = x.cpu().numpy()
-                    f["y"] = y.cpu().numpy()
-
-                with h5py.File(
-                    os.path.join(save_dir, "val_batch.hdf5"), "w"
-                ) as f:
-                    for i, (bg, inj) in enumerate(
-                        zip(X_bg, X_inj, strict=True)
-                    ):
-                        f[f"X_bg_{i}"] = bg.cpu().numpy()
-                        f[f"X_inj_{i}"] = inj.cpu().numpy()
+            val_batch = {}
+            for i, (bg, inj) in enumerate(zip(X_bg, X_inj, strict=True)):
+                val_batch[f"X_bg_{i}"] = bg
+                val_batch[f"X_inj_{i}"] = inj
+            write_hdf5(f"{save_dir}/val_batch.hdf5", val_batch)
 
             # while we're here let's log the wandb url
             # associated with the run
             maybe_wandb_logger = trainer.loggers[-1]
             if isinstance(maybe_wandb_logger, pl.loggers.WandbLogger):
                 url = maybe_wandb_logger.experiment.url
-                if save_dir.startswith("s3://"):
-                    with s3.open(f"{save_dir}/wandb_url.txt", "wb") as s3_file:
-                        s3_file.write(url.encode())
-                else:
-                    with open(
-                        os.path.join(save_dir, "wandb_url.txt"), "w"
-                    ) as f:
-                        f.write(url)
+                with fsspec.open(f"{save_dir}/wandb_url.txt", "w") as f:
+                    f.write(url)
 
 
 class GradientTracker(Callback):

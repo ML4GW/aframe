@@ -26,7 +26,7 @@ data:
     num_files_per_batch: 2
     chunks_per_epoch: 1
     chunk_size: 1000
-    psd_length: 8
+    asd_length: 8
     fftlength: null
     waveform_prob: 0.277
     swap_prob: 0.014

@@ -72,20 +72,20 @@ class StreamOutputs:
             Length of the whitening filter, in seconds.
         integration_window_length:
             Length of the tophat the outputs are averaged over, in seconds.
-        psd_length:
-            Seconds of data used to estimate the PSD for whitening.
+        asd_length:
+            Seconds of data used to estimate the ASD for whitening.
     """
 
     inference_sampling_rate: float
     fduration: float
     integration_window_length: float
-    psd_length: float
+    asd_length: float
 
     @property
     def burn_in_size(self) -> int:
-        """Outputs from the start of a stream before there was `psd_length`
+        """Outputs from the start of a stream before there was `asd_length`
         seconds of data."""
-        return int(self.psd_length * self.inference_sampling_rate)
+        return int(self.asd_length * self.inference_sampling_rate)
 
     @property
     def integration_size(self) -> int:

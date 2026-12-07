@@ -68,7 +68,7 @@ def filter_samples(samples, parameter_sampler, inference_params):
 
 def run_amplfi(
     amplfi_strain,
-    amplfi_psd_strain,
+    amplfi_asd_strain,
     samples_per_event: int,
     spectral_density: "SpectralDensity",
     amplfi_whitener: "Whiten",
@@ -77,18 +77,18 @@ def run_amplfi(
     device: torch.device,
 ):
     # get pe data from the buffer and whiten it
-    amplfi_psd_strain = amplfi_psd_strain.to(device)
+    amplfi_asd_strain = amplfi_asd_strain.to(device)
     amplfi_strain = amplfi_strain.to(device)[None]
-    psd = spectral_density(amplfi_psd_strain)[None]
-    whitened = amplfi_whitener(amplfi_strain, psd)
+    asd = spectral_density(amplfi_asd_strain)[None]
+    whitened = amplfi_whitener(amplfi_strain, asd)
 
     # construct and bandpass asd
     freqs = torch.fft.rfftfreq(
         whitened.shape[-1], d=1 / amplfi_whitener.sample_rate
     )
     num_freqs = len(freqs)
-    psd = torch.nn.functional.interpolate(
-        psd, size=(num_freqs,), mode="linear"
+    asd = torch.nn.functional.interpolate(
+        asd, size=(num_freqs,), mode="linear"
     )
 
     mask = freqs > amplfi_whitener.highpass
@@ -96,15 +96,14 @@ def run_amplfi(
         mask *= freqs < amplfi_whitener.lowpass
 
     freqs = freqs[mask]
-    psd = psd[:, :, mask]
-    asds = torch.sqrt(psd)
+    asd = asd[:, :, mask]
 
     # copy asds for plotting later
-    out_asds = asds.clone().detach()
+    out_asd = asd.clone().detach()
 
     # sample from the model and descale back to physical units
     logging.info("Starting sampling")
-    samples = amplfi.sample(samples_per_event, context=(whitened, asds))
+    samples = amplfi.sample(samples_per_event, context=(whitened, asd))
     samples = samples.squeeze(1)
     logging.info("Descaling samples")
     samples = samples.transpose(1, 0)
@@ -112,7 +111,7 @@ def run_amplfi(
     descaled_samples = descaled_samples.transpose(1, 0)
     logging.info("Finished AMPLFI")
 
-    return descaled_samples, whitened, out_asds, freqs
+    return descaled_samples, whitened, out_asd, freqs
 
 
 def postprocess_samples(
@@ -183,7 +182,7 @@ def warmup_amplfi(
         tuple[str, ...], tuple["FlowArchitecture", "ChannelWiseScaler"]
     ],
     kernel_length: int,
-    psd_length: int,
+    asd_length: int,
     sample_rate: int,
     highpass: float,
     samples_per_event: int,
@@ -196,15 +195,15 @@ def warmup_amplfi(
         strain_size = int(sample_rate * kernel_length)
         strain = torch.randn(1, len(ifos), strain_size, device=device)
 
-        psd_size = int(sample_rate * psd_length)
-        psd_strain = torch.randn(1, len(ifos), psd_size, device=device)
-        psd = spectral_density(psd_strain.double())
+        asd_size = int(sample_rate * asd_length)
+        asd_strain = torch.randn(1, len(ifos), asd_size, device=device)
+        asd = spectral_density(asd_strain)
 
         # construct and bandpass asd
         freqs = torch.fft.rfftfreq(strain.shape[-1], d=1 / sample_rate)
         num_freqs = len(freqs)
-        psd = torch.nn.functional.interpolate(
-            psd, size=(num_freqs,), mode="linear"
+        asd = torch.nn.functional.interpolate(
+            asd, size=(num_freqs,), mode="linear"
         )
 
         mask = freqs > highpass
@@ -212,8 +211,7 @@ def warmup_amplfi(
             mask *= freqs < lowpass
 
         freqs = freqs[mask]
-        psd = psd[:, :, mask]
-        asd = torch.sqrt(psd)
+        asd = asd[:, :, mask]
 
         context = (strain, asd)
         logging.info(f"Warming up {''.join([x[0] for x in ifos])} Amplfi")

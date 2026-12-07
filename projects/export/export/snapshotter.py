@@ -26,7 +26,7 @@ def add_streaming_input_preprocessor(
     input_shape_dict: dict[str, tuple],
     batch_size: int,
     num_ifos: int,
-    psd_length: float,
+    asd_length: float,
     sample_rate: float,
     kernel_length: float,
     inference_sampling_rate: float,
@@ -38,7 +38,7 @@ def add_streaming_input_preprocessor(
     """Create a snapshotter model and add it to the repository"""
 
     snapshotter = BackgroundSnapshotter(
-        psd_length=psd_length,
+        asd_length=asd_length,
         kernel_length=kernel_length,
         fduration=fduration,
         sample_rate=sample_rate,

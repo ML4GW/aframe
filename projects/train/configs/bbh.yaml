@@ -31,7 +31,8 @@ data:
   class_path: train.data.supervised.TimeDomainSupervisedAframeDataset
   init_args:
     # loading args
-    # data_dir:
+    # background_dir:
+    # waveforms_dir:
     # ifos:
     batches_per_epoch: 200
     chunk_size: 10000
@@ -39,7 +40,7 @@ data:
     # preprocessing args
     batch_size: 384
     # kernel_length:
-    psd_length: 8
+    asd_length: 8
     # fduration:
     # highpass: 
     # lowpass: 
@@ -67,6 +68,24 @@ data:
          # max_snr: 100
          # alpha: -3
          # decay_steps: 989
+    # See train.yaml for loading waveforms from disk vs generating them
+    waveform_sampler:
+      class_path: train.data.waveforms.WaveformLoader
+    # Extrinsic parameter distributions
+    dec:
+      class_path: ml4gw.distributions.Cosine
+    psi:
+      class_path: torch.distributions.Uniform
+      init_args:
+        low: 0
+        high: 3.14159
+        validate_args: false
+    phi:
+      class_path: torch.distributions.Uniform
+      init_args:
+        low: 0
+        high: 6.28318
+        validate_args: false
     # validation args
     valid_stride: 0.5
     num_valid_views: 5
@@ -83,11 +102,6 @@ trainer:
         flush_logs_every_n_steps: 10
         name: "train_logs"
   callbacks:
-    - class_path: lightning.pytorch.callbacks.EarlyStopping
-      init_args:
-        monitor: "valid_auroc"
-        mode: "max"
-        patience: null
     # custom model checkpoint for saving and
     # tracing best model at end of traiing
     # that will be used for downstream export

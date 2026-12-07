@@ -1,3 +1,5 @@
+import logging
+
 import torch
 from architectures.supervised import SupervisedArchitecture
 
@@ -5,6 +7,7 @@ from train.metrics import TimeSlideAUROC
 from train.model.base import AframeBase
 
 Tensor = torch.Tensor
+logger = logging.getLogger(__name__)
 
 
 class SupervisedAframe(AframeBase):
@@ -202,10 +205,7 @@ class SupervisedAframeS4(SupervisedAframe):
         The rest of the model can be trained with a higher learning rate
         (e.g. 0.004, 0.01) and weight decay (if desired).
         """
-        if not torch.distributed.is_initialized():
-            world_size = 1
-        else:
-            world_size = torch.distributed.get_world_size()
+        world_size = self.trainer.world_size
 
         # All parameters in the model
         all_parameters = list(self.model.parameters())
@@ -215,7 +215,7 @@ class SupervisedAframeS4(SupervisedAframe):
 
         # Create an optimizer with the general parameters
         lr = self.hparams.learning_rate * world_size
-        self._logger.info(f"Scaled lr by {world_size} to {lr}")
+        logger.info(f"Scaled lr by {world_size} to {lr}")
         optimizer = torch.optim.AdamW(
             params, lr=lr, weight_decay=self.hparams.weight_decay
         )
