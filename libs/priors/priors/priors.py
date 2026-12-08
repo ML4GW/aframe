@@ -293,11 +293,8 @@ def log_normal_remnant_mass(
     prior["remnant_mass_source"] = LogNormal(
         name="remnant_mass_source", mu=np.log(m), sigma=sigma
     )
-    # False: the key is a SOURCE-frame mass. The repo convention is that
-    # this flag says whether the prior's parameters are detector-frame, and
-    # `end_o3_ratesandpops` returns False for the same reason. No caller reads
-    # it today, which is exactly why it must not be set wrong here.
-    return prior, False
+    detector_frame_prior = False
+    return prior, detector_frame_prior
 
 
 def ringdown_prior(
