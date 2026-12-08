@@ -438,7 +438,7 @@ class Ledger:
                         # grab the source ledger's data, and use its shape
                         # to initialize the dataset in the target if it
                         # does not already exist
-                        theirs = source[group_name][key][:]
+                        theirs = source[group_name][key]
                         if (
                             num_samples is not None
                             and attr.metadata["kind"] == "waveform"
