@@ -151,6 +151,8 @@ parameters you want to change, and everything else will inherit from
 at the command line with `--config key=value`. `--preset small`,
 `--preset review` or `--preset ringdown` starts the stub from a preset, and `--profile` picks
 the profile (default `pipeline/profiles/ldg`).
+`train_overrides` holds `train fit` arguments that replace values in
+`train.yaml`. The ringdown preset sets its kernel pads this way.
 
 `run.sh` passes the default and run configs with `--configfiles`, in that
 order.

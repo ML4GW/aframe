@@ -126,6 +126,11 @@ active_populations: [bbh]
 # Lightning CLI YAML config for `train fit`.
 # Relative to the repo if not absolute.
 train_config: projects/train/train.yaml
+# Extra `train fit` arguments, as `name: value` without the leading
+# dashes. They are passed after the train config, so they replace its
+# values. A preset uses this to change a few settings without keeping
+# its own copy of the train config.
+train_overrides: {}
 
 # Submit training to Nautilus via train-remote instead of
 # running it locally. Requires the data to be mirrored to

@@ -20,7 +20,7 @@ PRESETS = {
     ),
     "ringdown": (
         root / "pipeline" / "config" / "ringdown.yaml",
-        root / "projects" / "train" / "configs" / "ringdown.yaml",
+        root / "projects" / "train" / "train.yaml",
     ),
 }
 
