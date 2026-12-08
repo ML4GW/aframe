@@ -102,15 +102,20 @@ def set_container_binds():
 
     `AFRAME_REPO` is the run's copy of the code, which is bound over the code
     in the image. `AFRAME_DATA_DIRS` is the run directory, the directories whose
-    files it reuses (where its links point) and any `rnp_frame_dir`, plus whatever
-    the variable already held.
+    files it reuses (where its links point), any `rnp_frame_dir` and
+    `pretrained_model_dir`, plus whatever the variable already held.
     """
     # REPO is defined in Snakefile
     os.environ["AFRAME_REPO"] = str(REPO)
     for path in (run_dir / "data", run_dir / "waveforms", log_dir):
         os.makedirs(path, exist_ok=True)
     dirs = os.getenv("AFRAME_DATA_DIRS", "").split(",") + [str(run_dir)]
-    for key in ("background_dir", "waveforms_dir", "rnp_frame_dir"):
+    for key in (
+        "background_dir",
+        "waveforms_dir",
+        "rnp_frame_dir",
+        "pretrained_model_dir",
+    ):
         if config.get(key):
             dirs.append(config[key])
 

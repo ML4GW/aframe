@@ -127,6 +127,10 @@ remote_train: false
 # remote_background_dir: s3://aframe/data/train
 # remote_waveforms_dir: s3://aframe/data/waveforms/train
 
+# Directory holding a trained model_exported.pt2 and batch.hdf5.
+# When set, skips generating training data and training the model.
+pretrained_model_dir: null
+
 # --- Export & inference ------------------------------------------------------
 # Analysis type:
 #   - hdf5: timeslide background segments + injection set

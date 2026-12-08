@@ -83,7 +83,10 @@ rule all:
             if ANALYSIS_TYPE == "hdf5"
             else rules.aggregate_infer.input
         ),
-        expand(rules.generate_segments.output[0], split=["train", "test"]),
+        expand(
+            rules.generate_segments.output[0],
+            split=["test"] if PRETRAINED_MODEL_DIR else ["train", "test"],
+        ),
 
 
 # Rather than the full block of inputs, outputs and resources, name each

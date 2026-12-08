@@ -16,7 +16,8 @@ The train_config YAML defines all the model/data/trainer hyperparameters.
 This rule adds the preprocessing args shared with inference.
 """
 
-train_out = run_dir / "train"
+PRETRAINED_MODEL_DIR = config["pretrained_model_dir"]
+train_out = Path(PRETRAINED_MODEL_DIR or run_dir / "train")
 train_log_dir = log_dir / "train"
 
 TRAIN_CONTAINER = container("train")
@@ -70,7 +71,10 @@ train_cli_args = (
 )
 
 
-if config["remote_train"]:
+if PRETRAINED_MODEL_DIR:
+    pass
+
+elif config["remote_train"]:
 
     rule train_remote:
         """Submit training to Nautilus and wait for the pod.
