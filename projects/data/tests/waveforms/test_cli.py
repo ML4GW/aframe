@@ -5,7 +5,6 @@ has to arrive.
 """
 
 import pytest
-import torch
 from data.waveforms import cli
 from data.waveforms.utils import write_psds
 from ledger.injections import (
@@ -14,12 +13,6 @@ from ledger.injections import (
     WaveformPolarizationSet,
     waveform_class_factory,
 )
-
-IFOS = ["H1", "L1"]
-# ringdown_prior reaches 1 kHz, so stay above twice that
-SAMPLE_RATE = 2048
-DURATION = 2
-RIGHT_PAD = 1
 
 
 def _cbc_args():
@@ -40,20 +33,22 @@ def test_every_generation_cli_defaults_to_cbc(parser):
     assert parser.get_defaults().waveform_type == "cbc"
 
 
-def test_training_cli_writes_ringdown_polarizations(tmp_path):
+def test_training_cli_writes_ringdown_polarizations(
+    tmp_path, sample_rate, waveform_duration, right_pad
+):
     out = tmp_path / "training.hdf5"
     cli.training(
         [
             "--num_signals",
             "4",
             "--sample_rate",
-            str(SAMPLE_RATE),
+            str(sample_rate),
             "--waveform_duration",
-            str(DURATION),
+            str(waveform_duration),
             "--prior",
             "priors.priors.ringdown_prior",
             "--right_pad",
-            str(RIGHT_PAD),
+            str(right_pad),
             "--waveform_type",
             "ringdown",
             "--output_file",
@@ -64,19 +59,17 @@ def test_training_cli_writes_ringdown_polarizations(tmp_path):
 
     waveforms = RingdownWaveformPolarizationSet.read(out)
     assert len(waveforms) == 4
-    assert waveforms.cross.shape == (4, SAMPLE_RATE * DURATION)
+    assert waveforms.cross.shape == (4, sample_rate * waveform_duration)
     # the wrong family must fail to read rather than mislabel
     with pytest.raises(ValueError):
         WaveformPolarizationSet.read(out)
 
 
-def test_validation_cli_writes_a_ringdown_waveform_set(tmp_path):
+def test_validation_cli_writes_a_ringdown_waveform_set(
+    tmp_path, ifos, sample_rate, waveform_duration, right_pad, psd
+):
     psd_file = tmp_path / "psd.hdf5"
-    num_freqs = SAMPLE_RATE * DURATION // 2 + 1
-    # flat, at roughly aLIGO design amplitude: louder and rejection
-    # sampling never reaches its quota
-    psds = 1e-46 * torch.ones((len(IFOS), num_freqs), dtype=torch.float64)
-    write_psds(psds, psd_file, IFOS, 1 / DURATION)
+    write_psds(psd, psd_file, ifos, 1 / waveform_duration)
 
     out = tmp_path / "val.hdf5"
     cli.validation(
@@ -88,11 +81,11 @@ def test_validation_cli_writes_a_ringdown_waveform_set(tmp_path):
             "--ifos",
             "[H1,L1]",
             "--sample_rate",
-            str(SAMPLE_RATE),
+            str(sample_rate),
             "--waveform_duration",
-            str(DURATION),
+            str(waveform_duration),
             "--right_pad",
-            str(RIGHT_PAD),
+            str(right_pad),
             "--highpass",
             "32",
             "--lowpass",
@@ -113,7 +106,7 @@ def test_validation_cli_writes_a_ringdown_waveform_set(tmp_path):
         ]
     )
 
-    cls = waveform_class_factory(IFOS, RingdownWaveformSet, "IfoWaveformSet")
+    cls = waveform_class_factory(ifos, RingdownWaveformSet, "IfoWaveformSet")
     waveforms = cls.read(out)
     assert len(waveforms) == 3
     assert ((waveforms.frequency >= 40) & (waveforms.frequency <= 1000)).all()

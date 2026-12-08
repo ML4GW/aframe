@@ -4,10 +4,6 @@ import torch
 from data.waveforms.ringdown import generate_ringdown
 from ml4gw.waveforms.adhoc import Ringdown
 
-SAMPLE_RATE = 2048
-WAVEFORM_DURATION = 1
-RIGHT_PAD = 0.5
-
 
 @pytest.fixture
 def samples():
@@ -24,16 +20,18 @@ def samples():
     }
 
 
-def test_generate_ringdown_is_aligned_with_ml4gw(samples):
+def test_generate_ringdown_is_aligned_with_ml4gw(
+    samples, sample_rate, waveform_duration, right_pad
+):
     cross, plus = generate_ringdown(
         samples,
-        sample_rate=SAMPLE_RATE,
-        waveform_duration=WAVEFORM_DURATION,
-        right_pad=RIGHT_PAD,
+        sample_rate=sample_rate,
+        waveform_duration=waveform_duration,
+        right_pad=right_pad,
     )
 
-    waveform_size = int(SAMPLE_RATE * WAVEFORM_DURATION)
-    ringdown_size = int(SAMPLE_RATE * RIGHT_PAD)
+    waveform_size = int(sample_rate * waveform_duration)
+    ringdown_size = int(sample_rate * right_pad)
     onset = waveform_size - ringdown_size
 
     assert cross.shape == plus.shape == (2, waveform_size)
@@ -43,7 +41,7 @@ def test_generate_ringdown_is_aligned_with_ml4gw(samples):
     assert torch.count_nonzero(cross[:, :onset]) == 0
     assert torch.count_nonzero(plus[:, :onset]) == 0
 
-    generator = Ringdown(SAMPLE_RATE, RIGHT_PAD)
+    generator = Ringdown(sample_rate, right_pad)
     parameters = {
         name: torch.as_tensor(samples[name], dtype=torch.float64)
         for name in (
@@ -78,16 +76,16 @@ def test_generate_ringdown_is_aligned_with_ml4gw(samples):
     ],
 )
 def test_generate_ringdown_rejects_invalid_parameters(
-    samples, parameter, value, error
+    samples, sample_rate, waveform_duration, right_pad, parameter, value, error
 ):
     samples[parameter] = value
 
     with pytest.raises(ValueError, match=error):
         generate_ringdown(
             samples,
-            sample_rate=SAMPLE_RATE,
-            waveform_duration=WAVEFORM_DURATION,
-            right_pad=RIGHT_PAD,
+            sample_rate=sample_rate,
+            waveform_duration=waveform_duration,
+            right_pad=right_pad,
         )
 
 

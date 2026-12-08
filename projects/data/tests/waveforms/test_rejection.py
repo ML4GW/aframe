@@ -1,5 +1,4 @@
 import numpy as np
-import pytest
 import torch
 from data.waveforms.rejection import rejection_sample
 from ledger.injections import (
@@ -7,34 +6,21 @@ from ledger.injections import (
 )
 from priors.priors import ringdown_prior
 
-IFOS = ["H1", "L1"]
-# ringdown_prior draws frequency up to 1 kHz, so the sample rate has to keep
-# the whole prior below Nyquist or generate_ringdown rejects the draw
-SAMPLE_RATE = 2048
-WAVEFORM_DURATION = 2
-RIGHT_PAD = 1
 NUM_SIGNALS = 4
 SNR_THRESHOLD = 4.0
 
 
-@pytest.fixture
-def psd():
-    """Flat PSD at roughly aLIGO's design amplitude, on the 1/duration grid."""
-    num_freqs = int(SAMPLE_RATE * WAVEFORM_DURATION) // 2 + 1
-    return 1e-46 * torch.ones((len(IFOS), num_freqs), dtype=torch.float64)
-
-
-def sample_ringdown(psd):
+def sample_ringdown(ifos, sample_rate, waveform_duration, right_pad, psd):
     return rejection_sample(
         num_signals=NUM_SIGNALS,
         prior=ringdown_prior,
-        ifos=IFOS,
+        ifos=ifos,
         minimum_frequency=20,
         reference_frequency=50,
-        sample_rate=SAMPLE_RATE,
-        waveform_duration=WAVEFORM_DURATION,
+        sample_rate=sample_rate,
+        waveform_duration=waveform_duration,
         waveform_approximant="IMRPhenomXPHM",
-        right_pad=RIGHT_PAD,
+        right_pad=right_pad,
         highpass=32,
         lowpass=None,
         snr_threshold=SNR_THRESHOLD,
@@ -44,28 +30,32 @@ def sample_ringdown(psd):
     )
 
 
-def test_ringdown_rejection_sample_returns_projected_strain(psd):
+def test_ringdown_rejection_sample_returns_projected_strain(
+    ifos, sample_rate, waveform_duration, right_pad, psd
+):
     np.random.seed(0)
     torch.manual_seed(0)
 
-    parameters, rejected = sample_ringdown(psd)
+    parameters, rejected = sample_ringdown(
+        ifos, sample_rate, waveform_duration, right_pad, psd
+    )
 
-    waveform_size = int(SAMPLE_RATE * WAVEFORM_DURATION)
+    waveform_size = int(sample_rate * waveform_duration)
     # validation waveforms are stored per interferometer, already projected
-    for ifo in IFOS:
+    for ifo in ifos:
         strain = parameters[ifo.lower()]
         assert strain.shape == (NUM_SIGNALS, waveform_size)
         assert np.isfinite(strain).all()
         assert strain.any()
 
     assert parameters["snr"].shape == (NUM_SIGNALS,)
-    assert parameters["ifo_snrs"].shape == (NUM_SIGNALS, len(IFOS))
+    assert parameters["ifo_snrs"].shape == (NUM_SIGNALS, len(ifos))
     assert (parameters["snr"] >= SNR_THRESHOLD).all()
 
-    assert parameters["sample_rate"] == SAMPLE_RATE
-    assert parameters["duration"] == WAVEFORM_DURATION
-    assert parameters["right_pad"] == RIGHT_PAD
-    assert parameters["ifos"] == IFOS
+    assert parameters["sample_rate"] == sample_rate
+    assert parameters["duration"] == waveform_duration
+    assert parameters["right_pad"] == right_pad
+    assert parameters["ifos"] == ifos
     assert parameters["num_injections"] >= NUM_SIGNALS
 
     # accepted parameters are the ones the ringdown prior drew
