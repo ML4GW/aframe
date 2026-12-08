@@ -191,9 +191,12 @@ class ShiftBatchSequence:
         self, foreground: EventSet, index: int
     ) -> RecoveredInjectionSet:
         """Match the foreground events of the shift at `index` to its
-        injections"""
+        injections, or return an empty set if it has none"""
+        injections = self.injection_sets[index]
+        if injections is None:
+            return RecoveredInjectionSet()
         return RecoveredInjectionSet.recover(
-            foreground, self.injection_sets[index], self.recovery_window
+            foreground, injections, self.recovery_window
         )
 
     @property
