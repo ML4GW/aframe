@@ -201,7 +201,9 @@ files in the train config yourself. Each batch mixes the populations in
 proportion to how many training waveforms each one has. All waveforms are
 cut to the length of the shortest population, keeping the end where the
 merger is, so every population needs the same `right_pad`, and the shortest
-waveforms must still be long enough for `kernel_length`.
+waveforms must still be long enough for `kernel_length`. The pipeline makes the
+waveforms cut once, when `aggregate_training_waveforms` and `aggregate_val_waveforms`
+merge each population's branches. Testing waveforms keep their full `waveform_duration`.
 
 **Inference.** All populations share one background distribution. `aggregate_background`
 merges it into `infer/background.hdf5`, and `aggregate_foreground` merges
