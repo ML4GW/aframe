@@ -70,10 +70,11 @@ def test_generate_ringdown_is_aligned_with_ml4gw(samples):
             np.array([1024, 200]),
             "frequency must be below the Nyquist frequency",
         ),
-        # ml4gw takes the square root of 1 - 0.63 * (2 / Q) ** (2 / 3),
-        # which is negative below Q = 1
-        ("quality", np.array([0.5, 10]), "not finite"),
+        ("quality", np.array([1, 10]), "quality must be above 1"),
+        ("epsilon", np.array([-0.01, 0.02]), "epsilon must be nonnegative"),
         ("distance", np.array([0, 100]), "distance must be positive"),
+        # a parameter that isn't finite passes the range checks
+        ("phase", np.array([np.nan, 0]), "not finite"),
     ],
 )
 def test_generate_ringdown_rejects_invalid_parameters(

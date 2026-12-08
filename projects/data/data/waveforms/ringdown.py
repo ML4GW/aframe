@@ -1,5 +1,3 @@
-from collections.abc import Mapping
-
 import numpy as np
 import torch
 from ml4gw.waveforms.adhoc import Ringdown
@@ -17,7 +15,7 @@ ParameterArray = np.ndarray | torch.Tensor
 
 
 def generate_ringdown(
-    samples: Mapping[str, ParameterArray],
+    samples: dict[str, ParameterArray],
     sample_rate: float,
     waveform_duration: float,
     right_pad: float,
@@ -58,25 +56,28 @@ def generate_ringdown(
         name: torch.as_tensor(samples[name], dtype=torch.float64, device="cpu")
         for name in RINGDOWN_PARAMETERS
     }
-    # A negative frequency or distance still gives a finite waveform, so
-    # the check on the output below can't catch either.
+    # ml4gw doesn't check its inputs. A negative frequency or distance
+    # still gives a finite waveform. A quality of 1 or less, or a
+    # negative epsilon, gives NaN.
     if torch.any(parameters["frequency"] <= 0):
         raise ValueError("frequency must be positive")
     if torch.any(parameters["frequency"] >= sample_rate / 2):
         raise ValueError("frequency must be below the Nyquist frequency")
     if torch.any(parameters["distance"] <= 0):
         raise ValueError("distance must be positive")
+    if torch.any(parameters["quality"] <= 1):
+        raise ValueError("quality must be above 1")
+    if torch.any(parameters["epsilon"] < 0):
+        raise ValueError("epsilon must be nonnegative")
 
     generator = Ringdown(sample_rate=sample_rate, duration=right_pad)
     with torch.no_grad():
         cross, plus = generator(**parameters)
-    # ml4gw doesn't check its inputs. A quality below 1 or a negative
-    # epsilon puts a negative number under a square root and comes back
-    # as NaN, as does any parameter that isn't finite.
+    # A parameter that isn't finite passes the checks above and comes
+    # back as NaN.
     if not (torch.isfinite(cross).all() and torch.isfinite(plus).all()):
         raise ValueError(
-            "Ringdown waveforms are not finite: every parameter must be "
-            "finite, quality above 1 and epsilon nonnegative"
+            "Ringdown waveforms are not finite: every parameter must be finite"
         )
 
     waveform_size = int(sample_rate * waveform_duration)
