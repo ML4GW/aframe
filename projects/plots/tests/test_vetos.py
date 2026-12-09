@@ -27,7 +27,13 @@ def _background(make_background):
 
 def test_compute_veto_masks_known_events(make_background):
     background = _background(make_background)
-    result = compute_veto_masks(background, ["CAT1", "CAT2"], IFOS, SEGMENTS)
+    result = compute_veto_masks(
+        background.detection_time,
+        background.shift,
+        ["CAT1", "CAT2"],
+        IFOS,
+        SEGMENTS,
+    )
 
     expected_cat1 = np.array(
         [False, False, True, True, False, False, False, False, False, False]
@@ -39,7 +45,13 @@ def test_compute_veto_masks_known_events(make_background):
 
 def test_combine(make_background):
     background = _background(make_background)
-    result = compute_veto_masks(background, ["CAT1", "CAT2"], IFOS, SEGMENTS)
+    result = compute_veto_masks(
+        background.detection_time,
+        background.shift,
+        ["CAT1", "CAT2"],
+        IFOS,
+        SEGMENTS,
+    )
 
     assert not combine_masks(result, []).any()
     assert (
@@ -55,7 +67,13 @@ def test_combine(make_background):
 def test_catalog_category(make_background):
     background = _background(make_background)
     segments = {"CATALOG": {ifo: np.array([[4.5, 5.5]]) for ifo in IFOS}}
-    result = compute_veto_masks(background, ["CATALOG"], IFOS, segments)
+    result = compute_veto_masks(
+        background.detection_time,
+        background.shift,
+        ["CATALOG"],
+        IFOS,
+        segments,
+    )
     expected = np.array([False] * 5 + [True] + [False] * 4, dtype=bool)
     assert (result["CATALOG"] == expected).all()
 

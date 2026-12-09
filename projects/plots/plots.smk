@@ -116,7 +116,6 @@ if WAVEFORM_TYPE == "ringdown":
             ),
             sigma=lambda wc: population_cfg(wc.population, "remnant_mass_sigma"),
             source_prior=lambda wc: population_cfg(wc.population, "prior"),
-            dt=config["dt"] or "null",
         shell:
             "ringdown-sensitive-volume"
             " --background {input.background}"
@@ -125,7 +124,6 @@ if WAVEFORM_TYPE == "ringdown":
             " --remnant_mass_combos '{params.remnant_mass_combos}'"
             " --sigma {params.sigma}"
             " --source_prior {params.source_prior}"
-            " --dt {params.dt}"
             " --output_file {output.sv_data}"
             " --plot_file {output.sv_plot}"
             " &> {log}"
@@ -164,7 +162,6 @@ else:
                 population_cfg(wc.population, "mass_combos")
             ),
             source_prior=lambda wc: population_cfg(wc.population, "prior"),
-            dt=config["dt"] or "null",
             vetos=_fmt_list(VETOS or []),
         shell:
             "sensitive-volume"
@@ -178,7 +175,6 @@ else:
             " --output_file {output.sv_data}"
             " --plot_file {output.sv_plot}"
             " --gwtc3_file {output.gwtc3_sv}"
-            " --dt {params.dt}"
             # Omitted entirely when unset. If we pass an empty list,
             # we still do a query.
             + (

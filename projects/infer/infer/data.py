@@ -110,6 +110,7 @@ class ShiftBatchSequence:
         shifts: list[list[float]],
         inference_sampling_rate: float,
         batch_size: int,
+        recovery_window: float,
         waveform_type: str = "cbc",
     ):
         """
@@ -140,11 +141,15 @@ class ShiftBatchSequence:
                 Rate at which inference is performed
             batch_size:
                 Number of outputs each stream produces per step
+            recovery_window:
+                Largest time difference, in seconds, between an injection
+                and the event that recovers it
             waveform_type:
                 Family the injection sets were generated from, which selects
                 the ledger classes used to read and recover them.
         """
         self.background_fname = background_fname
+        self.recovery_window = recovery_window
         self.ifos = ifos
         self.waveform_type = waveform_type
         self.sample_rate, self.t0, self.size = read_metadata(
@@ -206,9 +211,12 @@ class ShiftBatchSequence:
 
     def recover(self, foreground: EventSet, index: int):
         """Match the foreground events of the shift at `index` to its
-        injections"""
+        injections, or return an empty set if it has none"""
         cls = FAMILIES[self.waveform_type].recovered
-        return cls.recover(foreground, self.injection_sets[index])
+        injections = self.injection_sets[index]
+        if injections is None:
+            return cls()
+        return cls.recover(foreground, injections, self.recovery_window)
 
     @property
     def asd_source(self) -> list[int]:
