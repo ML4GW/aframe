@@ -98,7 +98,6 @@ background shared by every population, and plot it against LVK pipelines.
         ifos=_fmt_list(config["ifos"]),
         mass_combos=lambda wc: json.dumps(population_cfg(wc.population, "mass_combos")),
         source_prior=lambda wc: population_cfg(wc.population, "prior"),
-        dt=config["dt"] or "null",
         vetos=_fmt_list(VETOS or []),
     shell:
         "sensitive-volume"
@@ -112,7 +111,6 @@ background shared by every population, and plot it against LVK pipelines.
         " --output_file {output.sv_data}"
         " --plot_file {output.sv_plot}"
         " --gwtc3_file {output.gwtc3_sv}"
-        " --dt {params.dt}"
         # Omitted entirely when unset. If we pass an empty list,
         # we still do a query.
         + (

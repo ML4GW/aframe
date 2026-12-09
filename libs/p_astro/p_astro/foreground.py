@@ -60,7 +60,6 @@ class ForegroundModel:
         rate_redshift: float = 0.0,
     ):
         self.cosmology = cosmology
-        self.foreground = foreground
         self.rejected = rejected
         self.astro_event_rate = astro_event_rate
         self.rate_index = rate_index
@@ -69,8 +68,13 @@ class ForegroundModel:
 
         accepted_weights = self.get_weights(foreground, source_prior)
         rejected_weights = self.get_weights(rejected, source_prior)
-        self.weights = accepted_weights
-        self.accepted_fraction = accepted_weights.sum() / (
+
+        # Any injections that were not recovered (i.e., were not within the
+        # specified recovery window) have a detection statistic of -inf
+        recovered = np.isfinite(foreground.detection_statistic)
+        self.foreground = foreground[recovered]
+        self.weights = accepted_weights[recovered]
+        self.accepted_fraction = self.weights.sum() / (
             accepted_weights.sum() + rejected_weights.sum()
         )
         self.fit()

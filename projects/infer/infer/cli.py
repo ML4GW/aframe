@@ -80,6 +80,7 @@ def _sequence(cfg, batch):
         [branch["shifts"] for _, branch in batch],
         cfg.inference_sampling_rate,
         cfg.batch_size,
+        cfg.recovery_window,
     )
 
 
@@ -272,6 +273,7 @@ def _shared_args(p):
     p.add_argument("--fduration", type=float)
     p.add_argument("--integration_window_length", type=float)
     p.add_argument("--cluster_window_length", type=float)
+    p.add_argument("--recovery_window", type=float)
     p.add_argument("--sample_rate", type=float)
     p.add_argument("--channel", type=str, default=None)  # R&P frames
 

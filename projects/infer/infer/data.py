@@ -100,6 +100,7 @@ class ShiftBatchSequence:
         shifts: list[list[float]],
         inference_sampling_rate: float,
         batch_size: int,
+        recovery_window: float,
     ):
         """
         Iterate over a background segment at several timeshifts at once,
@@ -129,8 +130,12 @@ class ShiftBatchSequence:
                 Rate at which inference is performed
             batch_size:
                 Number of outputs each stream produces per step
+            recovery_window:
+                Largest time difference, in seconds, between an injection
+                and the event that recovers it
         """
         self.background_fname = background_fname
+        self.recovery_window = recovery_window
         self.ifos = ifos
         self.sample_rate, self.t0, self.size = read_metadata(
             background_fname, ifos[0]
@@ -186,9 +191,12 @@ class ShiftBatchSequence:
         self, foreground: EventSet, index: int
     ) -> RecoveredInjectionSet:
         """Match the foreground events of the shift at `index` to its
-        injections"""
+        injections, or return an empty set if it has none"""
+        injections = self.injection_sets[index]
+        if injections is None:
+            return RecoveredInjectionSet()
         return RecoveredInjectionSet.recover(
-            foreground, self.injection_sets[index]
+            foreground, injections, self.recovery_window
         )
 
     @property
