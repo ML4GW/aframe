@@ -349,6 +349,7 @@ class Ledger:
         clean: bool = True,
         chunks: tuple[int, ...] | None = None,
         length: int | None = None,
+        num_samples: int | None = None,
     ) -> None:
         """Aggregate multiple ledger files into a single file.
 
@@ -368,6 +369,11 @@ class Ledger:
             length: Total length of final Ledger object. If unspecified,
                     determined from source file metadata. Providing this
                     in advance saves a read operation per source file.
+            num_samples: If given, keep only the last
+                    `shortest_waveform_duration * sampling_rate`
+                    samples of each waveform, e.g. to cut files with
+                    waveforms of different lengths to one length while
+                    they are merged. Defaults to keeping waveforms whole.
         """
         if length is None:
             # iterate through all the files once up front
@@ -432,7 +438,14 @@ class Ledger:
                         # grab the source ledger's data, and use its shape
                         # to initialize the dataset in the target if it
                         # does not already exist
-                        theirs = source[group_name][key][:]
+                        theirs = source[group_name][key]
+                        if (
+                            num_samples is not None
+                            and attr.metadata["kind"] == "waveform"
+                        ):
+                            theirs = theirs[..., -num_samples:]
+                        else:
+                            theirs = theirs[:]
                         if key not in group:
                             if theirs.ndim > 1:
                                 shape += theirs.shape[1:]
@@ -451,6 +464,13 @@ class Ledger:
 
                 # advance the corresponding row index
                 idx += source_length
+
+            # Cut waveforms are num_samples long. Waveform sets record their
+            # duration, which reading them checks against their waveforms.
+            if num_samples is not None and "duration" in target.attrs:
+                target.attrs["duration"] = (
+                    num_samples / target.attrs["sample_rate"]
+                )
 
             # With no rows, no source created the datasets. Create
             # empty ones so that the file can be read back.

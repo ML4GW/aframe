@@ -137,6 +137,10 @@ def end_o3_ratesandpops(
     cosmology: cosmo.Cosmology = DEFAULT_COSMOLOGY,
 ) -> ConditionalPriorDict:
     """
+    Priors are defined to match the distributions used by the LVK's Rates and
+    Populations group for CBC searches at the end of the third observing run.
+    https://zenodo.org/records/7890437.
+
     Define a Bilby `PriorDict` that matches the distributions used
     by the LIGO Rates and Populations group for pipeline searches
     at the end of the third observing run.
@@ -172,10 +176,53 @@ def end_o3_ratesandpops(
     return prior, detector_frame_prior
 
 
+def end_o3_ratesandpops_nsbh(
+    cosmology: cosmo.Cosmology = DEFAULT_COSMOLOGY,
+) -> ConditionalPriorDict:
+    """
+    Priors are defined to match the distributions used by the LVK's Rates and
+    Populations group for NSBH searches at the end of the third observing run.
+    https://zenodo.org/records/7890437.
+
+    Define a Bilby `PriorDict` that matches the NSBH distribution used
+    by the LIGO Rates and Populations group for pipeline searches
+    at the end of the third observing run.
+
+    Masses are defined in the source frame.
+
+    Args:
+        cosmology:
+            An `astropy` cosmology, used to determine redshift sampling
+
+    Returns:
+        prior:
+            `PriorDict` describing the binary black hole population
+        detector_frame_prior:
+            Boolean indicating which frame masses are defined in
+    """
+    prior = ConditionalPriorDict(uniform_extrinsic())
+    prior["mass_1"] = PowerLaw(alpha=-2.35, minimum=2.5, maximum=60, unit=msun)
+    prior["mass_2"] = Uniform(1, 2.5, unit=msun)
+    prior["redshift"] = UniformSourceFrame(
+        0, 0.25, name="redshift", cosmology=cosmology
+    )
+    spin_prior = uniform_spin()
+    for key, value in spin_prior.items():
+        prior[key] = value
+    prior["a_1"] = Uniform(0, 0.998)
+    prior["a_2"] = Uniform(0, 0.4)
+    detector_frame_prior = False
+    return prior, detector_frame_prior
+
+
 def end_o3_ratesandpops_bns(
     cosmology: cosmo.Cosmology = DEFAULT_COSMOLOGY,
 ) -> ConditionalPriorDict:
     """
+    Priors are defined to match the distributions used by the LVK's Rates and
+    Populations group for BNS searches at the end of the third observing run.
+    https://zenodo.org/records/7890437.
+
     Define a Bilby `PriorDict` that matches the BNS distribution used
     by the LIGO Rates and Populations group for pipeline searches
     at the end of the third observing run.

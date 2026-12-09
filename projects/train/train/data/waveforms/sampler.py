@@ -11,22 +11,23 @@ Distribution = torch.distributions.Distribution
 
 def check_waveform_files(fnames: list[Path], cls) -> tuple[float, int]:
     """The right_pad of waveform files, and the length in samples of their
-    shortest waveforms.
+    waveforms, which must be the same in every file.
 
-    Files can hold waveforms of different lengths, e.g. one population
-    each. Training only uses the end of a waveform, where the merger is
-    right_pad seconds from the end, so waveforms are all cut to the shortest
-    by keeping their ends, which needs every file's right_pad to match.
+    Files can hold different populations' waveforms, e.g. one population
+    each. Each population is generated at its own waveform_duration, and
+    the pipeline cuts its training and validation waveforms to the
+    shortest's length when it merges them, keeping their ends, where the
+    merger is right_pad seconds from the end.
     """
-    right_pads, sizes = set(), []
+    right_pads, sizes = set(), set()
     for fname in fnames:
         # only the first waveform, plus the file's attributes
         first = cls.read_idx(fname, np.arange(1))
         right_pads.add(float(first.right_pad))
-        sizes.append(round(first.duration * first.sample_rate))
+        sizes.add(round(first.duration * first.sample_rate))
     if len(right_pads) != 1:
         raise ValueError(f"{fnames} have different right_pads {right_pads}")
-    return right_pads.pop(), min(sizes)
+    return right_pads.pop(), sizes.pop()
 
 
 class WaveformSampler(torch.nn.Module):
@@ -83,9 +84,9 @@ class WaveformSampler(torch.nn.Module):
     def get_val_waveforms(self, world_size, rank):
         """
         Returns validation waveforms for this device: its share of each
-        file's, cut to val_waveform_size samples by keeping their ends.
+        file's.
         """
-        size, waveforms = self.val_waveform_size, []
+        waveforms = []
         for fname in self.val_waveform_files:
             with h5py.File(fname, "r") as f:
                 start, stop = self.get_slice_bounds(
@@ -94,7 +95,7 @@ class WaveformSampler(torch.nn.Module):
                 waveform_set = self.waveform_set_cls.read_idx(
                     fname, np.arange(start, min(stop, f.attrs["length"]))
                 )
-                waveforms.append(waveform_set.waveforms[..., -size:])
+                waveforms.append(waveform_set.waveforms)
         return torch.Tensor(np.concatenate(waveforms))
 
     def get_test_waveforms(self):

@@ -2,6 +2,7 @@
 """Merge per-branch waveform files into one file per named output.
 
 Each output is merged from the rule's input of the same name.
+With a `num_samples` param, waveforms keep only their last num_samples samples.
 Per-branch files are deleted once merged along with their empty directories,
 except for responses, which are also used for inference.
 
@@ -26,6 +27,10 @@ from ledger.injections import (
 sys.stdout = sys.stderr = open(snakemake.log[0], "w", buffering=1)
 
 ifos = snakemake.params.ifos
+# Training and validation waveforms are cut to the shortest active population's
+# length, keeping their ends. Testing waveforms keep their own length.
+num_samples = snakemake.params.num_samples
+
 CLASSES = {
     "responses": waveform_class_factory(
         ifos, InterferometerResponseSet, "ResponseSet"
@@ -44,5 +49,7 @@ for name, output in snakemake.output.items():
         files = [files]
     files = [Path(f) for f in files]
     # Don't clean up responses because inference reads the individual branches
-    cls.aggregate(files, output, clean=kind != "responses")
+    cls.aggregate(
+        files, output, clean=kind != "responses", num_samples=num_samples
+    )
     remove_empty_dirs(files, Path(output).parent)
