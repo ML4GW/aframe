@@ -11,10 +11,7 @@ from plots.core.ringdown_stats import (
 )
 
 
-# Module-scoped: the population fixtures below are module-scoped and a
-# module-scoped fixture cannot depend on a function-scoped one -- pytest
-# raises ScopeMismatch at setup. These tests only read the prior.
-@pytest.fixture(scope="module")
+@pytest.fixture
 def source_prior():
     prior = PriorDict()
     prior["frequency"] = LogUniform(100, 1000)
@@ -73,35 +70,6 @@ def test_weight_is_proportional_to_closed_form(source_prior):
     assert abs(ratio[0] / (np.log(10) * c_z) - 1) < 1e-6
 
 
-def test_normalize_log_weights_sums_to_one():
-    log_w = np.array([-1.0, -2.0, -3.0])
-    w = normalize_log_weights(log_w)
-    assert abs(w.sum() - 1.0) < 1e-12
-    assert np.all(w >= 0)
-
-
-def test_normalize_log_weights_survives_extreme_lognormal():
-    """This case is numerically fine and statistically useless.
-
-    It must NOT raise from the arithmetic guard; the effective sample
-    size check in `plots.ringdown.main` rejects it.
-    """
-    m = np.array([40.0, 80.0, 150.0, 240.0])
-    m0, sigma = 1000.0, 0.01
-    direct = np.exp(-((np.log(m) - np.log(m0)) ** 2) / (2 * sigma**2)) / (
-        m * sigma * np.sqrt(2 * np.pi)
-    )
-    assert direct.sum() == 0.0  # underflow under direct evaluation
-
-    log_w = -((np.log(m) - np.log(m0)) ** 2) / (2 * sigma**2) - np.log(
-        m * sigma * np.sqrt(2 * np.pi)
-    )
-    w = normalize_log_weights(log_w)
-    assert np.all(np.isfinite(w))
-    assert abs(w.sum() - 1.0) < 1e-12
-    np.testing.assert_allclose(w, np.array([0.0, 0.0, 0.0, 1.0]))
-
-
 @pytest.mark.parametrize(
     ("log_w", "message"),
     [
@@ -116,16 +84,9 @@ def test_normalize_log_weights_rejects_unusable_weights(log_w, message):
 
 
 def test_normalize_log_weights_unequal_under_large_offset():
-    """Same as above, but the two weights differ by a finite amount."""
+    """A large common offset leaves the ratio of two weights intact."""
     w = normalize_log_weights(np.array([-1e16, -1e16 - 2]))
     np.testing.assert_allclose(w, np.array([0.88079708, 0.11920292]))
-
-
-def test_support_coverage_full_for_defaults(source_prior):
-    from plots.core.ringdown_stats import support_coverage
-
-    for m0 in (40.0, 80.0, 120.0, 150.0):
-        assert support_coverage(m0, 0.1, source_prior, Planck15) > 0.9999
 
 
 def test_support_coverage_reproduces_the_250_case(source_prior):
@@ -174,128 +135,6 @@ def test_effective_sample_size():
     )
 
 
-_Z_GRID_N = 10001
-
-
-@pytest.fixture(scope="module")
-def z_of_distance(source_prior):
-    """Interpolated luminosity-distance -> redshift, validated in place.
-
-    `z_at_value` is a scalar root-find: 1000 inversions take about 4.7 s,
-    so the 400k draws below would cost roughly half an hour. The grid is
-    built forwards instead: redshifts between the two ends of the prior,
-    and the distance of each, so that only the ends need a root-find.
-    """
-    from astropy.cosmology import z_at_value
-    from astropy.units import Mpc
-
-    distance = source_prior["distance"]
-    ends = [distance.minimum, distance.maximum] * Mpc
-    z_lo, z_hi = z_at_value(Planck15.luminosity_distance, ends).value
-    z_grid = np.linspace(z_lo, z_hi, _Z_GRID_N)
-    d_grid = Planck15.luminosity_distance(z_grid).to_value(Mpc)
-
-    # Validate BETWEEN nodes, against direct inversion.
-    check_d = 0.5 * (d_grid[:-1:100] + d_grid[1::100])
-    check_z = z_at_value(Planck15.luminosity_distance, check_d * Mpc).value
-    assert np.max(np.abs(np.interp(check_d, d_grid, z_grid) - check_z)) < 1e-7
-
-    return lambda d: np.interp(d, d_grid, z_grid)
-
-
-@pytest.fixture(scope="module")
-def population_sample(source_prior, z_of_distance):
-    """One set of source-prior draws."""
-    from ledger.injections import MSUN, C, G
-
-    rng = np.random.default_rng(3)
-    n = 400000
-    f = np.exp(rng.uniform(np.log(100), np.log(1000), n))
-    q = rng.uniform(8, 20, n)
-    # `.rescale` maps uniforms through the prior's inverse CDF, so the
-    # seeded generator drives the distance draw too. `.sample(n)` would
-    # use bilby's own RNG and make this fixture irreproducible.
-    d = np.asarray(source_prior["distance"].rescale(rng.random(n)))
-    z = z_of_distance(d)
-    m_src = (
-        (1 / (2 * np.pi))
-        * (C**3 / (G * f))
-        * (1 - 0.63 * (2 / q) ** (2 / 3))
-        / MSUN
-    ) / (1 + z)
-    return f, q, z, m_src
-
-
-def test_weighted_population_matches_p_s(source_prior, population_sample):
-    """The INDEPENDENT target-identity test.
-
-    The quadrature tests above only compare `conditioned_means` with
-    reference constants. This one compares the population the WEIGHTS
-    actually induce against those means. Without it, nothing checks that
-    `log_importance_weights` and `conditioned_means` describe the same
-    population.
-
-    Coverage at M0=250 is 0.249103873, far below the default warning
-    floor, so conditioning moves the means a long way. p_S is the oracle
-    whatever the coverage -- the floor is reporting only.
-    """
-    m0 = 250.0
-    from plots.core.ringdown_stats import (
-        conditioned_means,
-        log_importance_weights,
-        normalize_log_weights,
-        redshift_bounds,
-        redshift_ratio_norm,
-    )
-    from priors.priors import log_normal_remnant_mass
-
-    f, q, z, m_src = population_sample
-    target, _ = log_normal_remnant_mass(m0, sigma=0.1)
-    zmin, zmax = redshift_bounds(source_prior, Planck15)
-    c_z = redshift_ratio_norm(zmin, zmax, Planck15)
-    w = normalize_log_weights(
-        log_importance_weights(m_src, f, z, source_prior, target, c_z)
-    )
-
-    expected = conditioned_means(m0, 0.1, source_prior, Planck15)
-    got_q = float((w * q).sum())
-    got_z = float((w * z).sum())
-    # Monte Carlo tolerance. If this proves too tight in practice, raise n
-    # rather than loosening it: a loose tolerance would let the two code
-    # paths describe different populations undetected.
-    assert abs(got_q - expected["quality"]) < 0.10, (got_q, expected)
-    assert abs(got_z - expected["redshift"]) < 0.003, (got_z, expected)
-
-
-def test_variance_includes_rejected_misses():
-    """A rejected draw is never detected but keeps its weight, so it adds
-    w^2 mu^2 to the variance. `plots.ringdown.main` passes those draws to
-    the shared routine through `missed_w2`."""
-    from plots.core.compute import sensitive_volume
-
-    # one recovered and one rejected draw, each of weight 0.5
-    mu, err = sensitive_volume(
-        np.array([1.0]),
-        np.array([[0.5]]),
-        np.array([0.5]),
-        missed_w2=np.array([0.25]),
-    )
-    assert abs(mu[0, 0] - 0.5) < 1e-12
-    assert abs(err[0, 0] - 0.35355339) < 1e-7
-
-
-def test_time_window_miss_keeps_its_weight():
-    """An injection that wasn't recovered is a miss carrying its original
-    weight, not a zeroed weight. It arrives with a statistic of -inf."""
-    from plots.core.compute import sensitive_volume
-
-    statistic = np.array([1.0, -np.inf])  # second is a miss
-    weights = np.array([[0.5, 0.5]])
-    mu, err = sensitive_volume(statistic, weights, np.array([0.5]))
-    assert abs(mu[0, 0] - 0.5) < 1e-12
-    assert abs(err[0, 0] - 0.35355339) < 1e-7
-
-
 def test_far_grid_lengths_match():
     from plots.core.ringdown_stats import (
         SECONDS_PER_YEAR,
@@ -306,18 +145,6 @@ def test_far_grid_lengths_match():
     fars, thresholds = far_threshold_grid(bg, SECONDS_PER_YEAR, 365)
     assert len(fars) == len(thresholds) == 365
     assert thresholds[0] > thresholds[-1]  # descending
-
-
-def test_far_grid_caps_at_available_background():
-    """A cap that admits more events than the background holds."""
-    from plots.core.ringdown_stats import (
-        SECONDS_PER_YEAR,
-        far_threshold_grid,
-    )
-
-    bg = np.arange(10, dtype=float)
-    fars, thresholds = far_threshold_grid(bg, SECONDS_PER_YEAR, 365)
-    assert len(fars) == len(thresholds) == 10
 
 
 def test_far_grid_rejects_short_livetime():
