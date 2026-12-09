@@ -42,7 +42,6 @@ def main(
     output_file: Path,
     plot_file: Path,
     log_file: Path | None = None,
-    dt: float | None = None,
     max_far: float = 365,
     sigma: float = 0.1,
     coverage_floor: float = 0.95,
@@ -106,17 +105,9 @@ def main(
     frequency = np.concatenate([foreground_set.frequency, rejected.frequency])
 
     n_fore = len(foreground_set)
-    # A recovery outside the dt window is a miss that keeps its weight:
-    # -inf puts it below every threshold.
+    # An injection that wasn't recovered has a statistic of -inf, which
+    # puts it below every threshold. It is a miss that keeps its weight.
     statistic = foreground_set.detection_statistic
-    if dt is not None:
-        in_window = (
-            np.abs(
-                foreground_set.detection_time - foreground_set.injection_time
-            )
-            <= dt
-        )
-        statistic = np.where(in_window, statistic, -np.inf)
 
     fars, thresholds = rs.far_threshold_grid(
         background_set.detection_statistic, background_set.Tb, max_far
@@ -197,7 +188,7 @@ def main(
         )
         f.attrs["uncertainty_method"] = (
             "self-normalized importance sampling over ALL draws; rejected "
-            "injections and dt-window misses carry their weight with a "
+            "and unrecovered injections carry their weight with a "
             "zero detection indicator"
         )
         f.attrs["coverage_floor"] = coverage_floor

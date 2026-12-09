@@ -267,7 +267,7 @@ class TestRingdownRecoveredInjectionSet:
 
     def test_recover(self, event_set, ringdown_response_set):
         obj = events.RingdownRecoveredInjectionSet.recover(
-            event_set, ringdown_response_set
+            event_set, ringdown_response_set, window=1.0
         )
         assert len(obj) == 6
         assert (
@@ -286,7 +286,7 @@ class TestRingdownRecoveredInjectionSet:
     ):
         """The merge that inference runs on each group's foregrounds."""
         obj = events.RingdownRecoveredInjectionSet.recover(
-            event_set, ringdown_response_set
+            event_set, ringdown_response_set, window=1.0
         )
         files = []
         for i in range(2):

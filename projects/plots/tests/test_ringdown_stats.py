@@ -285,12 +285,11 @@ def test_variance_includes_rejected_misses():
 
 
 def test_time_window_miss_keeps_its_weight():
-    """A recovery outside the dt window is a miss carrying its original
-    weight, not a zeroed weight. `plots.ringdown.main` gives it a
-    statistic of -inf."""
+    """An injection that wasn't recovered is a miss carrying its original
+    weight, not a zeroed weight. It arrives with a statistic of -inf."""
     from plots.core.compute import sensitive_volume
 
-    statistic = np.array([1.0, -np.inf])  # second is outside dt
+    statistic = np.array([1.0, -np.inf])  # second is a miss
     weights = np.array([[0.5, 0.5]])
     mu, err = sensitive_volume(statistic, weights, np.array([0.5]))
     assert abs(mu[0, 0] - 0.5) < 1e-12

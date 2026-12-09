@@ -88,6 +88,7 @@ def _sequence(background, injections, waveform_type):
         shifts=[[0, 0]],
         inference_sampling_rate=4,
         batch_size=8,
+        recovery_window=1.0,
         waveform_type=waveform_type,
     )
 
