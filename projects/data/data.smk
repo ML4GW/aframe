@@ -325,6 +325,14 @@ checkpoint generate_segments:
         " &> {log}"
 
 
+# Fetching open data from GWOSC can fail when too many jobs download at once,
+# so cap the number of concurrent fetches for open data. This limit can be
+# overridden with `--resources gwosc_downloads=N`.
+_open_data = not any(":" in channel for channel in config["channels"])
+if _open_data:
+    workflow.global_resources.setdefault("gwosc_downloads", 20)
+
+
 rule fetch_background:
     """Download one chunk of a split's strain data."""
     input:
@@ -337,15 +345,9 @@ rule fetch_background:
         DATA_CONTAINER
     # `fetch` downloads with nproc=3
     threads: 4
-    # Proprietary frames (full channel names) are only readable on the site's
-    # own nodes, not on glideins. Open data (bare IFO names) can come from
-    # anywhere.
     resources:
-        **rule_resources(
-            "fetch_background",
-            "data",
-            local_pool=any(":" in channel for channel in config["channels"]),
-        ),
+        **rule_resources("fetch_background", "data", local_pool=not _open_data),
+        **({"gwosc_downloads": 1} if _open_data else {}),
     params:
         channels=_fmt_list(config["channels"]),
         sample_rate=config["sample_rate"],
