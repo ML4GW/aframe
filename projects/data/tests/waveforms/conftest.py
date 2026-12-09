@@ -26,6 +26,9 @@ def right_pad():
 
 @pytest.fixture
 def psd(ifos, sample_rate, waveform_duration):
-    """Flat PSD at roughly aLIGO's design amplitude, on the 1/duration grid."""
+    """Flat PSD at roughly aLIGO's design amplitude, on the 1/duration grid.
+
+    With a louder PSD, rejection sampling never reaches its quota.
+    """
     num_freqs = int(sample_rate * waveform_duration) // 2 + 1
     return 1e-46 * torch.ones((len(ifos), num_freqs), dtype=torch.float64)

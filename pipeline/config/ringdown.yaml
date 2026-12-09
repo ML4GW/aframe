@@ -17,13 +17,14 @@ populations:
     waveform_duration: 4.0
 active_populations: [ringdown]
 
-# These are the kernel pads in the train config, not the waveform
-# `right_pad` above. For a CBC the defining point is the merger and the
-# informative part of the signal precedes it, so train.yaml lets the
-# merger sit as close as 0.05 s to the right edge of the kernel. A
-# ringdown's defining point is its onset and everything before it is
-# zero, so the pads are flipped: the onset stays at least 1 s from the
-# right edge, so the network always sees a full second after onset.
+# These replace `left_pad` and `right_pad` in the train config. They
+# are the kernel pads, not the waveform `right_pad` above. For a CBC the
+# defining point is the merger and the informative part of the signal
+# precedes it, so train.yaml lets the merger sit as close as 0.05 s to
+# the right edge of the kernel. A ringdown's defining point is its onset
+# and everything before it is zero, so the pads are flipped: the onset
+# stays at least 1 s from the right edge, so the network always sees a
+# full second after onset.
 train_overrides:
   data.left_pad: 0.1
   data.right_pad: 1.0

@@ -19,7 +19,8 @@ from ledger.injections import (
 )
 from priors.priors import end_o3_ratesandpops, ringdown_prior
 
-# These values give 5 injection times, [9, 19, 29, 39, 49].
+# With the shared waveform_duration of 2, these values give 5 injection
+# times, [9, 19, 29, 39, 49].
 SPACING = 8
 BUFFER = 8
 SHIFTS = [0, 1]

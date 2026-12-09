@@ -13,7 +13,8 @@ sentinel file marking the rule's completion. Remote training also needs
 `remote_background_dir` and `remote_waveforms_dir` in the config.
 
 The train_config YAML defines all the model/data/trainer hyperparameters.
-This rule adds the preprocessing args shared with inference, and any `train_overrides` from the config.
+This rule adds the preprocessing args shared with inference, and any
+`train_overrides` from the config.
 """
 
 train_out = run_dir / "train"
