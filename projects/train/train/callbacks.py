@@ -85,7 +85,11 @@ class ModelCheckpoint(pl.callbacks.ModelCheckpoint):
         X, _ = trainer.datamodule.sample_train_batch(pl_module.device)
 
         example = X if isinstance(X, tuple) else (X,)
-        example = tuple(x.cpu() for x in example)
+        # Whitening crops the batch to a non-contiguous view. A model
+        # exported from one fails its own input check on every call, and
+        # However, if it were on CPU already, it remains non-contiguous, and
+        # a model that gets exported with `x` as an example input fails.
+        example = tuple(x.cpu().contiguous() for x in example)
         model = pl_module.model.to("cpu")
         model.eval()
         # Dim.AUTO allows the batch size to be dynamic.

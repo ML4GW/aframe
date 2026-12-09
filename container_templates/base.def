@@ -11,6 +11,11 @@ Bootstrap: docker
 # Targets for the data directories bound in at run time
 mkdir -p /cvmfs /hdfs /gpfs /ceph /hadoop
 
+# The build runs with --ignore-fakeroot-command, so apt can't switch to its 
+# _apt user to download, and instead needs to download as root just for the
+# build phase. This is removed after purging the build tools.
+echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99build-sandbox
+
 apt-get update
 apt-get install -y --no-install-recommends build-essential git
 rm -rf /var/lib/apt/lists/*
@@ -37,6 +42,8 @@ echo @@ENV_HASH@@ > /opt/env_hash
 echo @@BUILD_COMMIT@@ > /opt/build_commit
 
 @@PURGE_BUILD_TOOLS@@
+
+rm /etc/apt/apt.conf.d/99build-sandbox
 
 %environment
 # Put the environment on PATH. The snakemake apptainer integration uses
