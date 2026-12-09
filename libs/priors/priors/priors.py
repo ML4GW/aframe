@@ -137,6 +137,10 @@ def end_o3_ratesandpops(
     cosmology: cosmo.Cosmology = DEFAULT_COSMOLOGY,
 ) -> ConditionalPriorDict:
     """
+    Priors are defined to match the distributions used by the LVK's Rates and
+    Populations group for CBC searches at the end of the third observing run.
+    https://zenodo.org/records/7890437.
+
     Define a Bilby `PriorDict` that matches the distributions used
     by the LIGO Rates and Populations group for pipeline searches
     at the end of the third observing run.
@@ -176,6 +180,10 @@ def end_o3_ratesandpops_nsbh(
     cosmology: cosmo.Cosmology = DEFAULT_COSMOLOGY,
 ) -> ConditionalPriorDict:
     """
+    Priors are defined to match the distributions used by the LVK's Rates and
+    Populations group for NSBH searches at the end of the third observing run.
+    https://zenodo.org/records/7890437.
+
     Define a Bilby `PriorDict` that matches the NSBH distribution used
     by the LIGO Rates and Populations group for pipeline searches
     at the end of the third observing run.
@@ -211,6 +219,10 @@ def end_o3_ratesandpops_bns(
     cosmology: cosmo.Cosmology = DEFAULT_COSMOLOGY,
 ) -> ConditionalPriorDict:
     """
+    Priors are defined to match the distributions used by the LVK's Rates and
+    Populations group for BNS searches at the end of the third observing run.
+    https://zenodo.org/records/7890437.
+
     Define a Bilby `PriorDict` that matches the BNS distribution used
     by the LIGO Rates and Populations group for pipeline searches
     at the end of the third observing run.
