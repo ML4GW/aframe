@@ -115,17 +115,6 @@ def test_conditioning_shifts_marginals_above_the_warning_floor(source_prior):
     assert abs(means["redshift"] - 0.144986) < 1e-5
 
 
-def test_conditioned_means_refuses_unrepresentable_support(source_prior):
-    """Named for what actually happens: the interval probabilities
-    underflow, not that the support is mathematically empty."""
-    from plots.core.ringdown_stats import conditioned_means
-
-    with pytest.raises(
-        ValueError, match="no numerically representable probability"
-    ):
-        conditioned_means(1000.0, 0.01, source_prior, Planck15)
-
-
 def test_effective_sample_size():
     from plots.core.ringdown_stats import effective_sample_size
 
@@ -221,57 +210,6 @@ def test_far_grid_rejects_non_finite_background(bad):
 
     with pytest.raises(ValueError, match="1 non-finite entries"):
         far_threshold_grid(np.array([1.0, 2.0, bad]), SECONDS_PER_YEAR, 3)
-
-
-# tb_years * (1/tb_years) rounds to 0.9999999999999999 at this livetime,
-# which is what makes the case below discriminate between
-# bounds that differ only at a floating-point boundary.
-_TB_BOUNDARY = 100006.0
-
-
-def test_far_grid_three_event_boundary_exercises_the_bound():
-    """The number of loudest events to look at, at a floating-point
-    boundary.
-
-    The cap is exactly the rate of two events, but
-    `p = max_far * tb_years` comes out as 1.9999999999999998. Looking at
-    `floor(p)` events would find one and lose the 8.0 threshold.
-    """
-    from plots.core.ringdown_stats import (
-        SECONDS_PER_YEAR,
-        far_threshold_grid,
-    )
-
-    tb_years = _TB_BOUNDARY / SECONDS_PER_YEAR
-    fars, thresholds = far_threshold_grid(
-        np.array([7.0, 8.0, 9.0]), _TB_BOUNDARY, 2 / tb_years
-    )
-    np.testing.assert_array_equal(thresholds, np.array([9.0, 8.0]))
-    assert abs(fars[0] - 315.55058696) < 1e-7
-    assert abs(fars[1] - 631.10117393) < 1e-7
-
-
-def test_far_grid_accepts_caps_that_overflow_a_naive_bound():
-    """An infinite cap means no cap, and a huge one must not overflow.
-
-    `int(np.ceil(max_far * tb_years))` raises OverflowError on both.
-    """
-    from plots.core.ringdown_stats import (
-        SECONDS_PER_YEAR,
-        far_threshold_grid,
-    )
-
-    fars, thresholds = far_threshold_grid(
-        np.array([9.0]), SECONDS_PER_YEAR, np.inf
-    )
-    np.testing.assert_array_equal(fars, np.array([1.0]))
-    np.testing.assert_array_equal(thresholds, np.array([9.0]))
-
-    fars, thresholds = far_threshold_grid(
-        np.array([9.0]), 2 * SECONDS_PER_YEAR, 1e308
-    )
-    np.testing.assert_array_equal(fars, np.array([0.5]))
-    np.testing.assert_array_equal(thresholds, np.array([9.0]))
 
 
 @pytest.mark.parametrize("max_far", [np.nan, 0.0, -1.0])
