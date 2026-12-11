@@ -6,6 +6,8 @@ Rules:
   fetch_veto_segments        query veto segments for the analyzed span
   compute_sensitive_volume   a population's sensitive volume vs. FAR, and its plot
   sensitive_volume           every active population's sensitive volume
+  compute_sensitive_volume_at_far    a populations's sensitive volume at fixed far for mass combos
+  sensitive_volume_at_far    every active population's sensitive volume at fixed far
 
 The fetch rules are localrules, so compute_sensitive_volume reads only declared
 inputs and needs no network access.
@@ -19,6 +21,9 @@ plots_log_dir = log_dir / "plots"
 PLOTS_CONTAINER = container("plots")
 
 VETOS = config["vetos"]
+
+# Populations with mass combos for a sensitive volume at a single FAR
+SV_FAR_POPULATIONS = [p for p in POPULATIONS if population_cfg(p, "sv_far_mass_combos")]
 
 
 localrules:
@@ -121,6 +126,53 @@ background shared by every population, and plot it against LVK pipelines.
         + " &> {log}"
 
 
+rule compute_sensitive_volume_at_far:
+    """Compute a population's sensitive volume at one FAR, sv_far, for each
+of its sv_far_mass_combos, and plot it as a bubble per mass combo.
+"""
+    input:
+        **({"veto_segments": str(plots_dir / "veto_segments.json")} if VETOS else {}),
+        background=str(infer_dir / "background.hdf5"),
+        foreground=str(infer_dir / "foreground_{population}.hdf5"),
+        rejected_params=str(
+            test_waveforms / "{population}" / "rejected_parameters.hdf5"
+        ),
+    output:
+        sv_data=str(plots_dir / "{population}" / "sensitive_volume_at_far.hdf5"),
+        sv_plot=str(plots_dir / "{population}" / "sensitive_volume_at_far.html"),
+    log:
+        str(plots_log_dir / "sensitive_volume_at_far-{population}.log"),
+    container:
+        PLOTS_CONTAINER
+    resources:
+        **rule_resources("sensitive_volume", "plots"),
+    params:
+        ifos=_fmt_list(config["ifos"]),
+        mass_combos=lambda wc: json.dumps(
+            population_cfg(wc.population, "sv_far_mass_combos")
+        ),
+        far=lambda wc: population_cfg(wc.population, "sv_far"),
+        source_prior=lambda wc: population_cfg(wc.population, "prior"),
+        vetos=_fmt_list(VETOS or []),
+    shell:
+        "sensitive-volume-at-far"
+        " --background {input.background}"
+        " --foreground {input.foreground}"
+        " --rejected_params {input.rejected_params}"
+        " --ifos '{params.ifos}'"
+        " --mass_combos '{params.mass_combos}'"
+        " --source_prior {params.source_prior}"
+        " --far {params.far}"
+        " --output_file {output.sv_data}"
+        " --plot_file {output.sv_plot}"
+        + (
+            " --vetos '{params.vetos}' --veto_segments {input.veto_segments}"
+            if VETOS
+            else ""
+        )
+        + " &> {log}"
+
+
 rule sensitive_volume:
     """Target rule: every active population's sensitive volume.
 
@@ -131,6 +183,25 @@ R&P runs have none, since they have no testing injections.
     input:
         (
             expand(rules.compute_sensitive_volume.output, population=POPULATIONS)
+            if ANALYSIS_TYPE == "hdf5"
+            else []
+        ),
+    localrule: True
+
+
+rule sensitive_volume_at_far:
+    """Target rule: the sensitive volume at sv_far of every active
+population that sets sv_far_mass_combos, as bubble plots.
+
+Runs no command; like sensitive_volume, it asks for all of
+compute_sensitive_volume_at_far's outputs.
+"""
+    input:
+        (
+            expand(
+                rules.compute_sensitive_volume_at_far.output,
+                population=SV_FAR_POPULATIONS,
+            )
             if ANALYSIS_TYPE == "hdf5"
             else []
         ),

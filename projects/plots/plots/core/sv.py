@@ -8,7 +8,13 @@ import h5py
 import numpy as np
 from bokeh import io
 from bokeh.layouts import gridplot
-from bokeh.models import ColumnDataSource
+from bokeh.models import (
+    ColorBar,
+    ColumnDataSource,
+    HoverTool,
+    LogColorMapper,
+)
+from bokeh.palettes import Viridis256
 from utils.cosmology import (
     DEFAULT_COSMOLOGY,
     get_astrophysical_volume,
@@ -103,6 +109,23 @@ def _far_grid(background, max_far: float, num_far_points: int):
     stats = background.detection_statistic
     thresholds = stats[len(stats) - counts.astype(int)]
     return fars, thresholds
+
+
+def _threshold_at_far(background, far: float):
+    """The threshold for one FAR. The FAR is rounded down to the
+    nearest the background can give, `floor(far * Tb) / Tb`, which
+    is returned with the threshold.
+    """
+    Tb = background.Tb / SECONDS_PER_YEAR
+    # the tolerance keeps a FAR of exactly count / Tb from rounding down
+    count = min(int(far * Tb + 1e-9), len(background))
+    if count < 1:
+        raise ValueError(
+            f"A background of {Tb:.3g} years can't reach a FAR of "
+            f"{far}/yr; the lowest it can is {1 / Tb:.3g}/yr"
+        )
+    stats = background.detection_statistic
+    return np.array([count / Tb]), stats[[len(stats) - count]]
 
 
 def _weights(
@@ -205,6 +228,7 @@ def compute_sensitive_volume(
     max_far: float = 365,
     num_far_points: int = DEFAULT_NUM_FAR_POINTS,
     sigma: float = 0.1,
+    far: float | None = None,
 ) -> SensitiveVolumeResult:
     """Compute sensitive volume vs. false alarm rate.
 
@@ -216,9 +240,14 @@ def compute_sensitive_volume(
         max_far: largest false alarm rate to compute out to, per year
         num_far_points: number of points in the FAR grid
         sigma: width of the log normal mass distributions
+        far: a single false alarm rate, per year, to compute at instead of
+            the grid set by `max_far` and `num_far_points`
     """
     v0 = _astrophysical_volume(source_prior)
-    fars, thresholds = _far_grid(data.background, max_far, num_far_points)
+    if far is None:
+        fars, thresholds = _far_grid(data.background, max_far, num_far_points)
+    else:
+        fars, thresholds = _threshold_at_far(data.background, far)
     weights, rejected_w2 = _weights(data, mass_combos, source_prior, sigma)
 
     stats = data.foreground.detection_statistic
@@ -364,3 +393,84 @@ class SensitiveVolumePlot:
     def save(self, data_file: Path, plot_file: Path) -> None:
         self.result.write(data_file)
         io.save(self.grid, filename=plot_file)
+
+
+class SensitiveVolumeAtFarPlot:
+    """Sensitive volume at one FAR: a bubble per mass combo at its
+    (m1, m2), coloured by sensitive volume."""
+
+    def __init__(self, result: SensitiveVolumeResult):
+        self.result = result
+        self.figure = self._build(result)
+
+    def _build(self, result: SensitiveVolumeResult):
+        masses = np.array(result.mass_combos, dtype=float)
+        sv, err = result.sv[:, 0], result.err[:, 0]
+        source = ColumnDataSource(
+            {
+                "m1": masses[:, 0],
+                "m2": masses[:, 1],
+                "sv": sv,
+                "err": err,
+                "label": [f"{v:.3g}" for v in sv],
+            }
+        )
+
+        p = style.get_figure(
+            title=f"Sensitive volume at FAR {result.fars[0]:.3g}/yr",
+            width=600,
+            height=550,
+            tools="box_zoom,wheel_zoom,reset,save",
+            x_axis_label=r"$$\text{Primary mass } m_1\ [M_\odot]$$",
+            y_axis_label=r"$$\text{Secondary mass } m_2\ [M_\odot]$$",
+        )
+        p.x_range.range_padding = p.y_range.range_padding = 0.15
+
+        positive = sv[sv > 0]
+        mapper = LogColorMapper(
+            palette=Viridis256,
+            low=positive.min() if len(positive) else 0.1,
+            high=positive.max() if len(positive) else 1,
+            low_color="lightgray",
+        )
+
+        bubbles = p.scatter(
+            "m1",
+            "m2",
+            source=source,
+            size=12,
+            fill_color={"field": "sv", "transform": mapper},
+            line_color="black",
+            line_width=0.5,
+        )
+
+        p.text(
+            "m1",
+            "m2",
+            text="label",
+            source=source,
+            y_offset=-9,
+            text_align="center",
+            text_baseline="bottom",
+            text_font_size="8pt",
+        )
+
+        p.add_tools(
+            HoverTool(
+                renderers=[bubbles],
+                tooltips=[
+                    ("m1, m2", "@m1, @m2"),
+                    ("SV [Gpc^3]", "@sv{0.000} ± @err{0.000}"),
+                ],
+            )
+        )
+
+        p.add_layout(
+            ColorBar(color_mapper=mapper, title="Sensitive volume [Gpc³]"),
+            "right",
+        )
+        return p
+
+    def save(self, data_file: Path, plot_file: Path) -> None:
+        self.result.write(data_file)
+        io.save(self.figure, filename=plot_file, title="Sensitive volume")
