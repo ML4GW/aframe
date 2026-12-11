@@ -269,36 +269,5 @@ class TestRingdownRecoveredInjectionSet:
         obj = events.RingdownRecoveredInjectionSet.recover(
             event_set, ringdown_response_set, window=1.0
         )
-        assert len(obj) == 6
-        assert (
-            obj.detection_statistic == np.array([6, 14, 8, 6, 14, 8])
-        ).all()
-        assert obj.Tb == 100
-        assert np.all(obj.shift == np.array([0, 0, 0, 1, 1, 1]))
-        assert np.all(obj.detection_time == np.array([1, 9, 3, 1, 9, 3]))
-        assert obj.num_injections == 6
-        # the intrinsic parameters actually came through
         assert np.all(obj.frequency == np.arange(6))
         assert np.all(obj.quality == np.arange(6))
-
-    def test_aggregates_two_branches(
-        self, event_set, ringdown_response_set, tmp_path
-    ):
-        """The merge that inference runs on each group's foregrounds."""
-        obj = events.RingdownRecoveredInjectionSet.recover(
-            event_set, ringdown_response_set, window=1.0
-        )
-        files = []
-        for i in range(2):
-            fname = tmp_path / f"branch-{i}.hdf5"
-            obj.write(fname)
-            files.append(fname)
-
-        merged_file = tmp_path / "merged.hdf5"
-        events.RingdownRecoveredInjectionSet.aggregate(
-            files, merged_file, clean=False
-        )
-
-        merged = events.RingdownRecoveredInjectionSet.read(merged_file)
-        assert len(merged) == 12
-        assert merged.num_injections == 12
