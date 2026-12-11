@@ -264,6 +264,7 @@ resources:
   aggregate_background: {mem_mb: 4096, runtime: 15}
   aggregate_foreground: {mem_mb: 4096, runtime: 15}
   sensitive_volume: {mem_mb: 16384, runtime: 15}
+  sensitive_volume_at_far: {mem_mb: 16384, runtime: 15}
 
 # --- GPUs --------------------------------------------------------------------
 # Slurm GPU partition for training.
