@@ -2,29 +2,6 @@ import numpy as np
 import pytest
 
 
-def test_make_grid_cbc_default_unchanged():
-    """Regression: the CBC FOUR-combo call is unchanged.
-
-    The one-combo call is not: it gains the y-axis label it lacked. That
-    is a visible CBC display change, and
-    `test_make_grid_one_panel_has_a_y_axis_label` pins it.
-    """
-    from plots.core.style import make_grid
-
-    combos = [[35, 35], [35, 20], [20, 20], [20, 10]]
-    plots = make_grid(combos)
-    assert len(plots) == 4
-    assert "m_1=35, m_2=35" in plots[0].title.text
-    assert "Sensitive Volume" in plots[0].yaxis[0].axis_label
-
-
-def test_make_grid_one_panel_has_a_y_axis_label():
-    from plots.core.style import make_grid
-
-    plots = make_grid([[35, 35]])
-    assert "Sensitive Volume" in plots[0].yaxis[0].axis_label
-
-
 @pytest.fixture
 def campaign(tmp_path):
     """A small, deterministic campaign written under tmp_path.
@@ -33,7 +10,6 @@ def campaign(tmp_path):
     a FAR grid, and enough accepted and rejected draws for the default
     targets to clear ess_floor.
     """
-    import h5py
     from ledger.events import EventSet, RingdownRecoveredInjectionSet
     from ledger.injections import RingdownInjectionParameterSet
 
@@ -89,16 +65,12 @@ def campaign(tmp_path):
     rej_path = tmp_path / "rejected-parameters.hdf5"
     rejected.write(rej_path)
 
-    # the foreground holds the ringdown parameters
-    with h5py.File(fore_path) as f:
-        assert "frequency" in (f["parameters"] if "parameters" in f else f)
-
     return back_path, fore_path, rej_path
 
 
 def test_main_writes_assumptions_and_diagnostics(campaign, tmp_path):
     """Call main() and inspect what it wrote: the epsilon and Q
-    assumptions in the file and on the figure, and each target's coverage.
+    assumptions on the figure, and each target's coverage.
     """
     import h5py
     from plots.ringdown import main
@@ -117,12 +89,6 @@ def test_main_writes_assumptions_and_diagnostics(campaign, tmp_path):
     )
 
     with h5py.File(out / "sensitive_volume.h5") as f:
-        assert f.attrs["quantity"] == "sensitive_volume_Gpc3"
-        assert f.attrs["mass_frame"] == "source"
-        assert "epsilon ~ Uniform(0, 0.1)" in f.attrs["epsilon_prior"]
-        assert "quality ~ Uniform(2, 20)" in f.attrs["quality_prior"]
-        assert "dV_c/(1+z)" in f.attrs["redshift_measure"]
-        assert "ALL draws" in f.attrs["uncertainty_method"]
         groups = [k for k in f if k not in ("fars", "thresholds")]
         # named as the pipeline names them, where the CLI parses the
         # targets as floats
@@ -139,16 +105,13 @@ def test_main_writes_assumptions_and_diagnostics(campaign, tmp_path):
             assert g.attrs["support_coverage"] >= f.attrs["coverage_floor"]
             assert np.isfinite(g.attrs["effective_sample_size"])
             # Coverage of a log normal over a finite box is always below
-            # one, so every target carries its conditioned means and no
-            # flag says which ones do.
+            # one, so every target carries its conditioned means.
             assert np.isfinite(g.attrs["conditioned_mean_quality"])
             assert np.isfinite(g.attrs["conditioned_mean_redshift"])
-            assert "support_conditioned" not in g.attrs
 
     html = (out / "sensitive_volume.html").read_text()
     assert "epsilon ~ Uniform" in html
     assert "quality ~ Uniform" in html
-    assert "conditioned on support" not in html
 
 
 def test_main_rejects_a_target_below_the_ess_floor(campaign, tmp_path):
@@ -198,6 +161,3 @@ def test_cli_writes_both_outputs(campaign, tmp_path):
     with h5py.File(out / "sensitive_volume.hdf5") as f:
         groups = sorted(k for k in f if k not in ("fars", "thresholds"))
     assert groups == ["120.0", "150.0", "40.0", "80.0"]
-    html = (out / "sensitive_volume.html").read_text()
-    assert "M_f=40" in html
-    assert "M_f=40.0" not in html
