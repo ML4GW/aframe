@@ -3,6 +3,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 import torch
+from ledger.families import read_waveform_type
 from ledger.injections import (
     InjectionMetadata,
     WaveformSetBase,
@@ -21,13 +22,19 @@ def check_waveform_files(fnames: list[Path]) -> tuple[float, int]:
     each. Training only uses the end of a waveform, where the merger is
     right_pad seconds from the end, so waveforms are all cut to the shortest
     by keeping their ends, which needs every file's right_pad to match.
+    The files must all hold the same waveform type.
     """
-    right_pads, sizes = set(), []
+    right_pads, sizes, waveform_types = set(), [], set()
     for fname in fnames:
         # Read only the file's attributes. No waveform is loaded.
         metadata = InjectionMetadata.read(fname)
         right_pads.add(float(metadata.right_pad))
         sizes.append(round(metadata.duration * metadata.sample_rate))
+        waveform_types.add(read_waveform_type(fname))
+    if len(waveform_types) > 1:
+        raise ValueError(
+            f"{fnames} have different waveform types {sorted(waveform_types)}"
+        )
     if len(right_pads) != 1:
         raise ValueError(f"{fnames} have different right_pads {right_pads}")
     return right_pads.pop(), min(sizes)
