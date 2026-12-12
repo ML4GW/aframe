@@ -11,8 +11,10 @@ from bokeh.layouts import gridplot
 from bokeh.models import (
     ColorBar,
     ColumnDataSource,
+    FixedTicker,
     HoverTool,
     LogColorMapper,
+    LogTickFormatter,
 )
 from bokeh.palettes import Viridis256
 from utils.cosmology import (
@@ -426,11 +428,17 @@ class SensitiveVolumeAtFarPlot:
         )
         p.x_range.range_padding = p.y_range.range_padding = 0.15
 
+        # the colour bar runs between the powers of ten around the volumes
         positive = sv[sv > 0]
+        if len(positive):
+            lo = int(np.floor(np.log10(positive.min())))
+            hi = max(int(np.ceil(np.log10(positive.max()))), lo + 1)
+        else:
+            lo, hi = -1, 0
         mapper = LogColorMapper(
             palette=Viridis256,
-            low=positive.min() if len(positive) else 0.1,
-            high=positive.max() if len(positive) else 1,
+            low=10.0**lo,
+            high=10.0**hi,
             low_color="lightgray",
         )
 
@@ -469,6 +477,11 @@ class SensitiveVolumeAtFarPlot:
             ColorBar(
                 color_mapper=mapper,
                 title=r"$$\text{Sensitive volume } [\text{Gpc}^3]$$",
+                ticker=FixedTicker(ticks=[10.0**k for k in range(lo, hi + 1)]),
+                formatter=LogTickFormatter(),
+                major_tick_line_color="black",
+                major_tick_in=0,
+                major_tick_out=6,
             ),
             "right",
         )
