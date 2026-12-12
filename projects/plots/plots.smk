@@ -74,20 +74,30 @@ rule fetch_veto_segments:
 
 rule compute_sensitive_volume:
     """Compute a population's sensitive volume vs. FAR, against the
-background shared by every population, and plot it against LVK pipelines.
+background shared by every population. A CBC run plots it against LVK
+pipelines. A ringdown run computes it for log normal remnant-mass
+targets, with no GWTC-3 comparison.
 """
     input:
         **({"veto_segments": str(plots_dir / "veto_segments.json")} if VETOS else {}),
+        **(
+            {"injection_file": str(plots_dir / "gwtc3_injections.hdf5")}
+            if WAVEFORM_TYPE == "cbc"
+            else {}
+        ),
         background=str(infer_dir / "background.hdf5"),
         foreground=str(infer_dir / "foreground_{population}.hdf5"),
         rejected_params=str(
             test_waveforms / "{population}" / "rejected_parameters.hdf5"
         ),
-        injection_file=str(plots_dir / "gwtc3_injections.hdf5"),
     output:
+        **(
+            {"gwtc3_sv": str(plots_dir / "{population}" / "gwtc-3_pipeline_sv.hdf5")}
+            if WAVEFORM_TYPE == "cbc"
+            else {}
+        ),
         sv_data=str(plots_dir / "{population}" / "sensitive_volume.hdf5"),
         sv_plot=str(plots_dir / "{population}" / "sensitive_volume.html"),
-        gwtc3_sv=str(plots_dir / "{population}" / "gwtc-3_pipeline_sv.hdf5"),
     log:
         str(plots_log_dir / "sensitive_volume-{population}.log"),
     container:
@@ -95,22 +105,34 @@ background shared by every population, and plot it against LVK pipelines.
     resources:
         **rule_resources("sensitive_volume", "plots"),
     params:
+        waveform_type=WAVEFORM_TYPE,
         ifos=_fmt_list(config["ifos"]),
         mass_combos=lambda wc: json.dumps(population_cfg(wc.population, "mass_combos")),
+        remnant_mass_combos=lambda wc: _fmt_list(
+            population_cfg(wc.population, "remnant_mass_combos")
+        ),
+        sigma=lambda wc: population_cfg(wc.population, "remnant_mass_sigma"),
         source_prior=lambda wc: population_cfg(wc.population, "prior"),
         vetos=_fmt_list(VETOS or []),
     shell:
         "sensitive-volume"
+        " --waveform_type {params.waveform_type}"
         " --background {input.background}"
         " --foreground {input.foreground}"
         " --rejected_params {input.rejected_params}"
-        " --injection_file {input.injection_file}"
         " --ifos '{params.ifos}'"
-        " --mass_combos '{params.mass_combos}'"
-        " --source_prior {params.source_prior}"
+        # The arguments only one waveform family takes
+        + (
+            " --remnant_mass_combos '{params.remnant_mass_combos}'"
+            " --sigma {params.sigma}"
+            if WAVEFORM_TYPE == "ringdown"
+            else " --injection_file {input.injection_file}"
+            " --mass_combos '{params.mass_combos}'"
+            " --gwtc3_file {output.gwtc3_sv}"
+        )
+        + " --source_prior {params.source_prior}"
         " --output_file {output.sv_data}"
         " --plot_file {output.sv_plot}"
-        " --gwtc3_file {output.gwtc3_sv}"
         # Omitted entirely when unset. If we pass an empty list,
         # we still do a query.
         + (

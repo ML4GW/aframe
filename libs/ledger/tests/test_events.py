@@ -229,3 +229,45 @@ class TestRecoveredInjectionSet:
         assert np.all(obj.shift == np.array([0, 0, 0, 1, 1, 1]))
         assert np.all(obj.detection_time == np.array([1, 9, 3, 1, 9, 3]))
         assert obj.num_injections == 6
+
+
+class TestRingdownRecoveredInjectionSet:
+    @pytest.fixture
+    def event_set(self):
+        det_stats = np.arange(5, 15)
+        det_stats = np.concatenate((det_stats, det_stats))
+        times = np.arange(10)
+        times = np.concatenate((times, times))
+        shifts = np.array([0] * 10 + [1] * 10)
+        return events.EventSet(det_stats, times, shifts, 100)
+
+    @pytest.fixture
+    def ringdown_response_set(self, ringdown_response_set_cls):
+        times = np.array([1.4, 8.6, 3.1])
+        times = np.concatenate((times, times))
+        shifts = np.array([0] * 3 + [1] * 3)
+
+        params = {
+            "injection_time": times,
+            "shift": shifts,
+            "sample_rate": 2048,
+            "duration": 2,
+            "right_pad": 1,
+        }
+        fields = ringdown_response_set_cls.__dataclass_fields__
+        for name, attr in fields.items():
+            if name in params:
+                continue
+            if attr.metadata["kind"] == "parameter":
+                params[name] = np.arange(6)
+
+        return injections.RingdownInterferometerResponseSet(
+            num_injections=6, **params
+        )
+
+    def test_recover(self, event_set, ringdown_response_set):
+        obj = events.RingdownRecoveredInjectionSet.recover(
+            event_set, ringdown_response_set, window=1.0
+        )
+        assert np.all(obj.frequency == np.arange(6))
+        assert np.all(obj.quality == np.arange(6))

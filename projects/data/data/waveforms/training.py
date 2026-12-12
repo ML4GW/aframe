@@ -1,7 +1,8 @@
 from collections.abc import Callable
+from typing import Literal
 
+from data.waveforms.generate import generate_polarizations
 from data.waveforms.utils import convert_to_detector_frame
-from ledger.injections import BilbyParameterSet, WaveformPolarizationSet
 
 
 def training_waveforms(
@@ -13,6 +14,7 @@ def training_waveforms(
     reference_frequency: float,
     waveform_approximant: str,
     right_pad: float,
+    waveform_type: Literal["cbc", "ringdown"] = "cbc",
 ):
     """
     Generates random training waveforms polarizations from a
@@ -30,29 +32,31 @@ def training_waveforms(
         minimum_frequency:
             Minimum frequency of the gravitational wave. The part
             of the gravitational wave at lower frequencies will
-            not be generated. Specified in Hz.
+            not be generated. Specified in Hz. Used only for CBC waveforms.
         reference_frequency:
             Frequency of the gravitational wave at the state of
             the merger that other quantities are defined with
-            reference to
+            reference to. Used only for CBC waveforms.
         waveform_approximant:
-            Name of the waveform approximant to use.
+            Name of the waveform approximant to use for CBC waveforms.
         right_pad:
             Location of the defining point of the signal within
             the generated waveform relative to the right edge
             of the waveform (in seconds).
+        waveform_type:
+            Type of waveform to generate. Defaults to ``"cbc"``.
 
     Returns:
-        An IntrinsicParameterSet generated from the sampled parameters
+        A set of waveform polarizations and their sampled parameters.
     """
     prior, detector_frame_prior = prior()
     samples = prior.sample(num_signals)
     if not detector_frame_prior:
         samples = convert_to_detector_frame(samples)
 
-    params = BilbyParameterSet(**samples)
-    waveforms = WaveformPolarizationSet.from_parameters(
-        params,
+    return generate_polarizations(
+        waveform_type,
+        samples,
         minimum_frequency,
         reference_frequency,
         sample_rate,
@@ -60,7 +64,6 @@ def training_waveforms(
         waveform_approximant,
         right_pad,
     )
-    return waveforms
 
 
 def main(args):

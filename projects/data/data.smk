@@ -53,6 +53,16 @@ data_log_dir = log_dir / "data"
 
 DATA_CONTAINER = container("data")
 
+# The waveform family: "cbc" or "ringdown". It decides which generator
+# makes the waveforms, which ledger classes the waveform files are
+# written with, and which sensitive-volume rule plots.smk runs. Each
+# waveform file stores it, so training and inference don't need it
+# passed to them.
+WAVEFORM_TYPE = config["waveform_type"]
+if WAVEFORM_TYPE not in ("cbc", "ringdown"):
+    raise WorkflowError(
+        f"waveform_type must be 'cbc' or 'ringdown', got {WAVEFORM_TYPE}"
+    )
 
 # --- Populations -------------------------------------------------------------
 # See `populations` in pipeline/config/config.yaml. Every population setting
@@ -452,6 +462,7 @@ the rejected parameters for this branch.
         lowpass=config["lowpass"] or "null",
         jitter=config["jitter"],
         seed=config["seed"],
+        waveform_type=WAVEFORM_TYPE,
     shell:
         "generate-testing-waveforms"
         " --start {params.start}"
@@ -476,6 +487,7 @@ the rejected parameters for this branch.
         " --seed {params.seed}"
         " --waveforms_file {output.waveforms}"
         " --rejected_file {output.rejected}"
+        " --waveform_type {params.waveform_type}"
         " &> {log}"
 
 
@@ -540,6 +552,7 @@ The PSDs are those of the last fetched train-background chunk.
         lowpass=config["lowpass"] or "null",
         # offset by branch so each branch samples different parameters
         seed=lambda wc: validation_seed(wc.population, wc.vbranch_id),
+        waveform_type=WAVEFORM_TYPE,
     shell:
         "generate-validation-waveforms"
         " --num_signals {params.num_signals}"
@@ -558,6 +571,7 @@ The PSDs are those of the last fetched train-background chunk.
         " --max_num_samples {params.max_num_samples}"
         " --seed {params.seed}"
         " --output_file {output}"
+        " --waveform_type {params.waveform_type}"
         " &> {log}"
 
 
@@ -638,6 +652,7 @@ if PREGENERATE_TRAINING_WAVEFORMS:
             ),
             sample_rate=config["sample_rate"],
             right_pad=config["right_pad"],
+            waveform_type=WAVEFORM_TYPE,
         shell:
             "generate-training-waveforms"
             " --num_signals {params.num_signals}"
@@ -649,6 +664,7 @@ if PREGENERATE_TRAINING_WAVEFORMS:
             " --waveform_approximant {params.waveform_approximant}"
             " --right_pad {params.right_pad}"
             " --output_file {output}"
+            " --waveform_type {params.waveform_type}"
             " &> {log}"
 
     rule training_waveforms:

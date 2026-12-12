@@ -13,7 +13,8 @@ sentinel file marking the rule's completion. Remote training also needs
 `remote_background_dir` and `remote_waveforms_dir` in the config.
 
 The train_config YAML defines all the model/data/trainer hyperparameters.
-This rule adds the preprocessing args shared with inference.
+This rule adds the preprocessing args shared with inference, and any
+`train_overrides` from the config.
 """
 
 PRETRAINED_MODEL_DIR = config["pretrained_model_dir"]
@@ -68,6 +69,12 @@ train_cli_args = (
     " --data.highpass {params.highpass}"
     " --data.lowpass {params.lowpass}"
     " --trainer.logger.save_dir {params.save_dir}"
+)
+
+# Per-run changes to the train config. They come after --config, so
+# they replace its values.
+train_cli_args += "".join(
+    f" --{name} {value}" for name, value in config["train_overrides"].items()
 )
 
 

@@ -1,19 +1,22 @@
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import torch
 from bilby.core.utils import random as bilby_random
+from data.waveforms.generate import generate_polarizations
 from data.waveforms.utils import convert_to_detector_frame, load_psds
+from ledger.families import FAMILIES
 from ledger.injections import (
-    BilbyParameterSet,
     InjectionParameterSet,
-    WaveformPolarizationSet,
+    RingdownInjectionParameterSet,
 )
 from ml4gw.gw import compute_ifo_snr, compute_observed_strain, get_ifo_geometry
 
 ResponseSetFields = dict[str, np.ndarray | float]
+RejectedParameters = InjectionParameterSet | RingdownInjectionParameterSet
 
 
 def rejection_sample(
@@ -32,10 +35,15 @@ def rejection_sample(
     psd: Path | torch.Tensor,
     max_num_samples: int,
     seed: int | None = None,
-) -> tuple[ResponseSetFields, InjectionParameterSet]:
+    waveform_type: Literal["cbc", "ringdown"] = "cbc",
+) -> tuple[ResponseSetFields, RejectedParameters]:
     # bilby priors sample from bilby's own generator
     if seed is not None:
         bilby_random.seed(seed)
+
+    # Rejected samples are stored as the parameters we drew, so we use the
+    # parameter class of the waveform family being sampled.
+    rejected_cls = FAMILIES[waveform_type].parameters
 
     # get the detector tensors and vertices
     # for projecting our waveforms
@@ -61,7 +69,7 @@ def rejection_sample(
     # with large enough snr to fill the segment,
     # keeping track of the number of signals rejected
     num_injections, total_accepted = 0, 0
-    rejected_params = InjectionParameterSet()
+    rejected_params = rejected_cls()
     # Start by simulating the desired number of accepted signals
     num_samples = num_signals
     while total_accepted < num_signals:
@@ -71,8 +79,9 @@ def rejection_sample(
         if num_samples == 1:
             params = {k: params[k] for k in prior.keys() if k in params}
 
-        polarization_set = WaveformPolarizationSet.from_parameters(
-            BilbyParameterSet(**params),
+        polarization_set = generate_polarizations(
+            waveform_type,
+            params,
             minimum_frequency,
             reference_frequency,
             sample_rate,
@@ -137,13 +146,13 @@ def rejection_sample(
         # first record any parameters that were
         # rejected during sampling to a separate object
         rejected = {}
-        for key, attr in InjectionParameterSet.__dataclass_fields__.items():
+        for key, attr in rejected_cls.__dataclass_fields__.items():
             if attr.metadata["kind"] == "parameter":
                 rejected[key] = params[key][~mask]
 
         # add the ifo metadata attribute
         rejected["ifos"] = ifos
-        rejected = InjectionParameterSet(**rejected)
+        rejected = rejected_cls(**rejected)
         rejected_params.append(rejected)
 
         # if nothing got accepted, try again

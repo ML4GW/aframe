@@ -3,13 +3,18 @@ from pathlib import Path
 import h5py
 import numpy as np
 import torch
-from ledger.injections import WaveformSet, waveform_class_factory
+from ledger.families import read_waveform_type
+from ledger.injections import (
+    InjectionMetadata,
+    WaveformSetBase,
+    waveform_class_factory,
+)
 from utils import x_per_y
 
 Distribution = torch.distributions.Distribution
 
 
-def check_waveform_files(fnames: list[Path], cls) -> tuple[float, int]:
+def check_waveform_files(fnames: list[Path]) -> tuple[float, int]:
     """The right_pad of waveform files, and the length in samples of their
     shortest waveforms.
 
@@ -17,13 +22,19 @@ def check_waveform_files(fnames: list[Path], cls) -> tuple[float, int]:
     each. Training only uses the end of a waveform, where the merger is
     right_pad seconds from the end, so waveforms are all cut to the shortest
     by keeping their ends, which needs every file's right_pad to match.
+    The files must all hold the same waveform type.
     """
-    right_pads, sizes = set(), []
+    right_pads, sizes, waveform_types = set(), [], set()
     for fname in fnames:
-        # only the first waveform, plus the file's attributes
-        first = cls.read_idx(fname, np.arange(1))
-        right_pads.add(float(first.right_pad))
-        sizes.append(round(first.duration * first.sample_rate))
+        # Read only the file's attributes. No waveform is loaded.
+        metadata = InjectionMetadata.read(fname)
+        right_pads.add(float(metadata.right_pad))
+        sizes.append(round(metadata.duration * metadata.sample_rate))
+        waveform_types.add(read_waveform_type(fname))
+    if len(waveform_types) > 1:
+        raise ValueError(
+            f"{fnames} have different waveform types {sorted(waveform_types)}"
+        )
     if len(right_pads) != 1:
         raise ValueError(f"{fnames} have different right_pads {right_pads}")
     return right_pads.pop(), min(sizes)
@@ -56,17 +67,14 @@ class WaveformSampler(torch.nn.Module):
         self.sample_rate = sample_rate
         self.val_waveform_files = list(val_waveform_files)
         self.right_pad, self.val_waveform_size = check_waveform_files(
-            self.val_waveform_files, self.waveform_set_cls
+            self.val_waveform_files
         )
 
     @property
     def waveform_set_cls(self):
-        cls = waveform_class_factory(
-            self.ifos,
-            WaveformSet,
-            "WaveformSet",
+        return waveform_class_factory(
+            self.ifos, WaveformSetBase, "WaveformSet"
         )
-        return cls
 
     def get_slice_bounds(self, total, world_size, rank) -> tuple[int, int]:
         """
