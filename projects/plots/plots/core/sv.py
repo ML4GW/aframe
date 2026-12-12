@@ -473,15 +473,20 @@ class SensitiveVolumeAtFarPlot:
             )
         )
 
+        major = [10.0**k for k in range(lo, hi + 1)]
+        minor = [m * 10.0**k for k in range(lo, hi) for m in range(2, 10)]
         p.add_layout(
             ColorBar(
                 color_mapper=mapper,
                 title=r"$$\text{Sensitive volume } [\text{Gpc}^3]$$",
-                ticker=FixedTicker(ticks=[10.0**k for k in range(lo, hi + 1)]),
+                ticker=FixedTicker(ticks=major, minor_ticks=minor),
                 formatter=LogTickFormatter(),
                 major_tick_line_color="black",
                 major_tick_in=0,
                 major_tick_out=6,
+                minor_tick_line_color="black",
+                minor_tick_in=0,
+                minor_tick_out=3,
             ),
             "right",
         )
