@@ -3,8 +3,7 @@
 Differs from the CBC path in four places: the weights, the volume bounds
 (converted from the distance prior, where CBC reads a redshift prior),
 no GWTC-3 comparison, and no vetoes. Vetoes are deliberately left out of
-ringdown runs, and `projects/plots/plots.smk` refuses a ringdown config
-that sets them.
+ringdown runs.
 """
 
 import logging
