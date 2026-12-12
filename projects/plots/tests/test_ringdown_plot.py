@@ -134,12 +134,14 @@ def test_main_rejects_a_target_below_the_ess_floor(campaign, tmp_path):
 
 
 def test_cli_writes_both_outputs(campaign, tmp_path):
-    from plots.cli import ringdown_main
+    from plots.cli import main
 
     back, fore, rej = campaign
     out = tmp_path / "cli"
-    ringdown_main(
+    main(
         [
+            "--waveform_type",
+            "ringdown",
             "--background",
             str(back),
             "--foreground",
