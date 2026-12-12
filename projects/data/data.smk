@@ -508,7 +508,6 @@ rule aggregate_testing_waveforms:
     params:
         ifos=config["ifos"],
         classes={"waveforms": "responses", "rejected_parameters": "parameters"},
-        waveform_type=WAVEFORM_TYPE,
     script:
         "scripts/aggregate_waveforms.py"
 
@@ -594,7 +593,6 @@ rule aggregate_val_waveforms:
     params:
         ifos=config["ifos"],
         classes={"waveforms": "waveforms"},
-        waveform_type=WAVEFORM_TYPE,
     script:
         "scripts/aggregate_waveforms.py"
 
@@ -693,6 +691,5 @@ if PREGENERATE_TRAINING_WAVEFORMS:
         params:
             ifos=config["ifos"],
             classes={"waveforms": "polarizations"},
-            waveform_type=WAVEFORM_TYPE,
         script:
             "scripts/aggregate_waveforms.py"

@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 from data.cleanup import remove_empty_dirs
-from ledger.families import FAMILIES
+from ledger.families import FAMILIES, read_waveform_type
 from ledger.injections import (
     waveform_class_factory,
 )
@@ -22,8 +22,17 @@ from ledger.injections import (
 # send stdout/stderr there to capture tracebacks on failure.
 sys.stdout = sys.stderr = open(snakemake.log[0], "w", buffering=1)
 
-# The ledger classes for the waveform family this run uses.
-family = FAMILIES[snakemake.params.waveform_type]
+
+def as_paths(files):
+    # snakemake gives a named input with one file as a string
+    if isinstance(files, str):
+        files = [files]
+    return [Path(f) for f in files]
+
+
+# Read the waveform type from the waveform files
+waveform_type = read_waveform_type(as_paths(snakemake.input["waveforms"])[0])
+family = FAMILIES[waveform_type]
 
 ifos = snakemake.params.ifos
 CLASSES = {
@@ -36,11 +45,7 @@ CLASSES = {
 for name, output in snakemake.output.items():
     kind = snakemake.params.classes[name]
     cls = CLASSES[kind]
-    files = snakemake.input[name]
-    # snakemake gives a named input with one file as a string
-    if isinstance(files, str):
-        files = [files]
-    files = [Path(f) for f in files]
+    files = as_paths(snakemake.input[name])
     # Don't clean up responses because inference reads the individual branches
     cls.aggregate(files, output, clean=kind != "responses")
     remove_empty_dirs(files, Path(output).parent)
