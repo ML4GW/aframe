@@ -76,7 +76,7 @@ rule compute_sensitive_volume:
     """Compute a population's sensitive volume vs. FAR, against the
 background shared by every population. A CBC run plots it against LVK
 pipelines. A ringdown run computes it for log normal remnant-mass
-targets, with no GWTC-3 comparison and no vetoes.
+targets, with no GWTC-3 comparison.
 """
     input:
         **({"veto_segments": str(plots_dir / "veto_segments.json")} if VETOS else {}),
@@ -120,13 +120,13 @@ targets, with no GWTC-3 comparison and no vetoes.
         " --background {input.background}"
         " --foreground {input.foreground}"
         " --rejected_params {input.rejected_params}"
+        " --ifos '{params.ifos}'"
         # The arguments only one waveform family takes
         + (
             " --remnant_mass_combos '{params.remnant_mass_combos}'"
             " --sigma {params.sigma}"
             if WAVEFORM_TYPE == "ringdown"
             else " --injection_file {input.injection_file}"
-            " --ifos '{params.ifos}'"
             " --mass_combos '{params.mass_combos}'"
             " --gwtc3_file {output.gwtc3_sv}"
         )

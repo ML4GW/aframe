@@ -1,9 +1,8 @@
 """Ringdown sensitive volume, the counterpart of `plots.main`.
 
-Differs from the CBC path in four places: the weights, the volume bounds
+Differs from the CBC path in three places: the weights, the volume bounds
 (converted from the distance prior, where CBC reads a redshift prior),
-no GWTC-3 comparison, and no vetoes. Vetoes are deliberately left out of
-ringdown runs.
+and no GWTC-3 comparison.
 """
 
 import logging
@@ -25,7 +24,10 @@ from plots.core import ringdown_stats as rs
 from plots.core import style
 from plots.core.compute import sensitive_volume
 from plots.core.constants import DEFAULT_NUM_FAR_POINTS
+from plots.core.data import AnalysisData
 from plots.core.sv import _far_grid
+from plots.main import _apply_vetos, analysis_span
+from plots.vetos import VETO_CATEGORIES
 
 
 def _prior_description(prior, key):
@@ -38,6 +40,7 @@ def main(
     background: Path,
     foreground: Path,
     rejected_params: Path,
+    ifos: list[str],
     remnant_mass_combos: list[float],
     source_prior: Callable,
     output_file: Path,
@@ -49,6 +52,9 @@ def main(
     coverage_floor: float = 0.95,
     ess_floor: float = 10,
     verbose: bool = False,
+    vetos: list[VETO_CATEGORIES] | None = None,
+    veto_definer_file: Path | None = None,
+    veto_segments: Path | None = None,
 ) -> None:
     """Compute and plot the sensitive volume of a ringdown analysis.
 
@@ -65,13 +71,31 @@ def main(
             Rejects targets whose effective sample size is too small for
             a useful estimate — a different failure from a weight vector
             that will not normalize.
+        vetos:
+            Veto categories to apply. It and `ifos`, `veto_definer_file`
+            and `veto_segments` work as in `plots.main.sensitive_volume`.
     """
     configure_logging(log_file, verbose)
-    background_set = EventSet.read(background)
-    if not background_set.is_sorted_by("detection_statistic"):
-        background_set = background_set.sort_by("detection_statistic")
-    foreground_set = RingdownRecoveredInjectionSet.read(foreground)
-    rejected = RingdownInjectionParameterSet.read(rejected_params)
+    data = AnalysisData(
+        EventSet.read(background),
+        RingdownRecoveredInjectionSet.read(foreground),
+        RingdownInjectionParameterSet.read(rejected_params),
+    )
+    if not data.background.is_sorted_by("detection_statistic"):
+        data.background = data.background.sort_by("detection_statistic")
+    if vetos is not None:
+        start, stop = analysis_span(data.background)
+        data = _apply_vetos(
+            data,
+            vetos,
+            ifos,
+            start,
+            stop,
+            veto_definer_file=veto_definer_file,
+            veto_segments=veto_segments,
+        )
+    background_set, foreground_set = data.background, data.foreground
+    rejected, live = data.rejected, data.live_fraction
 
     source, _ = source_prior(DEFAULT_COSMOLOGY)
     zmin, zmax = rs.redshift_bounds(source, DEFAULT_COSMOLOGY)
@@ -104,11 +128,13 @@ def main(
     coverages, ess_values, conditioning = [], [], []
     for i, m0 in enumerate(remnant_mass_combos):
         target, _ = log_normal_remnant_mass(m0, sigma=sigma)
-        weights[i] = rs.normalize_log_weights(
-            rs.log_importance_weights(
-                m_src, frequency, redshift, source, target, c_z
-            )
+        log_w = rs.log_importance_weights(
+            m_src, frequency, redshift, source, target, c_z
         )
+        # Rejected draws have no injection time for a veto to remove, so
+        # they count at the live fraction, as in `plots.core.sv._weights`.
+        log_w[n_fore:] += np.log(live)
+        weights[i] = rs.normalize_log_weights(log_w)
         coverage = rs.support_coverage(m0, sigma, source, DEFAULT_COSMOLOGY)
         ess = rs.effective_sample_size(weights[i])
         coverages.append(coverage)
@@ -143,7 +169,7 @@ def main(
         statistic,
         weights[:, :n_fore],
         thresholds,
-        missed_w2=(weights[:, n_fore:] ** 2).sum(axis=-1),
+        missed_w2=(weights[:, n_fore:] ** 2).sum(axis=-1) / live,
     )
     sv, sv_err = mu * v0, err * v0
 
