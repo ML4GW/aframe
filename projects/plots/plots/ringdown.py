@@ -88,18 +88,9 @@ def main(
         / 10**9
     )
 
-    # Compute redshift ONCE per ledger and derive source mass from it.
-    # The ledger properties are deliberately uncached, so reading
-    # `.remnant_mass_source` and then `.redshift` would work out every
-    # draw's redshift twice.
-    z_fore = foreground_set.redshift
-    z_rej = rejected.redshift
-    redshift = np.concatenate([z_fore, z_rej])
+    redshift = np.concatenate([foreground_set.redshift, rejected.redshift])
     m_src = np.concatenate(
-        [
-            foreground_set.remnant_mass / (1 + z_fore),
-            rejected.remnant_mass / (1 + z_rej),
-        ]
+        [foreground_set.remnant_mass_source, rejected.remnant_mass_source]
     )
     frequency = np.concatenate([foreground_set.frequency, rejected.frequency])
 
