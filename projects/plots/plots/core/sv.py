@@ -460,13 +460,16 @@ class SensitiveVolumeAtFarPlot:
                 renderers=[bubbles],
                 tooltips=[
                     ("m1, m2", "@m1, @m2"),
-                    ("SV [Gpc^3]", "@sv{0.000} ± @err{0.000}"),
+                    ("SV", "@sv{0.000} ± @err{0.000}"),
                 ],
             )
         )
 
         p.add_layout(
-            ColorBar(color_mapper=mapper, title="Sensitive volume [Gpc³]"),
+            ColorBar(
+                color_mapper=mapper,
+                title=r"$$\text{Sensitive volume } [\text{Gpc}^3]$$",
+            ),
             "right",
         )
         return p

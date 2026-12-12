@@ -208,7 +208,7 @@ mass_combos:
   - [20, 20]
   - [20, 10]
 
-# Sensitive volume at a single FAR (per year), for a longer list of mass
+# Sensitive volume at a single FAR (/yr), for a longer list of mass
 # combos, plotted in plots/{population}/sensitive_volume_at_far.html. Like
 # mass_combos and prior, a population can set its own under `populations`.
 # Leave sv_far_mass_combos null (or empty) to skip it. The background can't
