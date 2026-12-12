@@ -31,8 +31,8 @@ def campaign(tmp_path):
             "ifo_snrs": rng.uniform(3, 30, (n, 2)),
         }
 
-    # One year of background livetime, so far_threshold_grid has ranks to
-    # work with at the default max_far.
+    # One year of background livetime, so the FAR grid has ranks to work
+    # with at the default max_far.
     tb = 60 * 60 * 24 * 365.25
     background = EventSet(
         detection_statistic=rng.normal(0, 1, n_back),

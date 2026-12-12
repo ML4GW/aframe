@@ -25,6 +25,8 @@ from utils.logging import configure_logging
 from plots.core import ringdown_stats as rs
 from plots.core import style
 from plots.core.compute import sensitive_volume
+from plots.core.constants import DEFAULT_NUM_FAR_POINTS
+from plots.core.sv import _far_grid
 
 
 def _prior_description(prior, key):
@@ -43,6 +45,7 @@ def main(
     plot_file: Path,
     log_file: Path | None = None,
     max_far: float = 365,
+    num_far_points: int = DEFAULT_NUM_FAR_POINTS,
     sigma: float = 0.1,
     coverage_floor: float = 0.95,
     ess_floor: float = 10,
@@ -72,6 +75,8 @@ def main(
             f"{len(remnant_mass_combos)} targets"
         )
     background_set = EventSet.read(background)
+    if not background_set.is_sorted_by("detection_statistic"):
+        background_set = background_set.sort_by("detection_statistic")
     foreground_set = RingdownRecoveredInjectionSet.read(foreground)
     rejected = RingdownInjectionParameterSet.read(rejected_params)
 
@@ -109,9 +114,7 @@ def main(
     # puts it below every threshold. It is a miss that keeps its weight.
     statistic = foreground_set.detection_statistic
 
-    fars, thresholds = rs.far_threshold_grid(
-        background_set.detection_statistic, background_set.Tb, max_far
-    )
+    fars, thresholds = _far_grid(background_set, max_far, num_far_points)
 
     weights = np.empty((len(remnant_mass_combos), len(m_src)))
     coverages, ess_values, conditioning = [], [], []

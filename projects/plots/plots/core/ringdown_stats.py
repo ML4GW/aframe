@@ -24,8 +24,6 @@ from astropy.cosmology import z_at_value
 from astropy.units import Mpc
 from scipy.special import logsumexp
 
-from plots.core.constants import SECONDS_PER_YEAR
-
 
 def redshift_bounds(source_prior, cosmology):
     """Redshift range implied by the source prior's distance bounds."""
@@ -198,71 +196,3 @@ def effective_sample_size(weights):
     """Kish effective sample size of a normalized weight vector."""
     weights = np.asarray(weights, dtype=float)
     return float(weights.sum() ** 2 / (weights**2).sum())
-
-
-def far_threshold_grid(background_statistic, tb_seconds, max_far):
-    """The FAR axis of the sensitive volume: false alarm rates and the
-    detection-statistic thresholds that give them.
-
-    Returns one (FAR, threshold) pair for each distinct background value
-    whose rate is at most `max_far`, in order of increasing FAR. A
-    threshold's FAR is how often the background scores at least that much,
-    `count(background_statistic >= threshold) / Tb_years`. Counting rather
-    than ranking, as `plots.core.sv._far_grid` does, gives tied values
-    their full rate: background `[9.0, 9.0, 8.0]` over one year puts 9.0
-    at 2/yr, where a rank says 1/yr.
-
-    Raises if no threshold is within `max_far`, or if the background holds
-    a NaN or an infinity.
-    """
-    background_statistic = np.asarray(background_statistic, dtype=float)
-    if not np.isfinite(tb_seconds) or tb_seconds <= 0:
-        raise ValueError(
-            f"background livetime must be positive and finite, "
-            f"got {tb_seconds}"
-        )
-    # written this way round so that it catches NaN too
-    if not max_far > 0:
-        raise ValueError(f"max_far must be positive, got {max_far}")
-    if background_statistic.size == 0:
-        raise ValueError("cannot build a FAR grid from an empty background")
-    # NaN sorts above every finite value, so it would become the top
-    # threshold at the lowest FAR, where `statistic >= nan` selects nothing
-    n_bad = int(np.count_nonzero(~np.isfinite(background_statistic)))
-    if n_bad:
-        raise ValueError(
-            f"background statistic has {n_bad} non-finite entries (NaN or "
-            f"+/-inf) out of {background_statistic.size}; a FAR grid over "
-            f"them would be silently wrong, and dropping them would leave "
-            f"Tb={tb_seconds} s describing a sample it no longer covers"
-        )
-
-    tb_years = tb_seconds / SECONDS_PER_YEAR
-    sorted_ascending = np.sort(background_statistic)
-    # Only the loudest events can have a rate within max_far: at most
-    # max_far * tb_years of them. Take that many rounded up, plus one so
-    # that rounding in the product can't lose an event, and leave the
-    # exact cut to the comparison with max_far below. Looking only at
-    # this tail, rather than np.unique over the whole background, saves
-    # several full-length copies: ~13.6 GB at 4e8 events.
-    k = int(min(np.ceil(max_far * tb_years) + 1, sorted_ascending.size))
-    thresholds = np.unique(sorted_ascending[-k:])[::-1]
-    # count(background_statistic >= value). Searched in the whole sorted
-    # array, not the tail, so that ties reaching below the tail are
-    # counted in full.
-    counts = sorted_ascending.size - np.searchsorted(
-        sorted_ascending, thresholds, side="left"
-    )
-    fars = counts / tb_years
-
-    keep = fars <= max_far
-    if not np.any(keep):
-        # More background can't fix this: it only adds ties or raises
-        # the counts.
-        raise ValueError(
-            f"no background rank satisfies max_far={max_far}/yr at "
-            f"Tb={tb_years:.6g} yr (least available rate is "
-            f"{fars[0]:.6g}/yr); a longer livetime or a larger max_far "
-            f"is needed, not a larger background"
-        )
-    return fars[keep], thresholds[keep]
