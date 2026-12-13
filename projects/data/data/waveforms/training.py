@@ -13,6 +13,7 @@ def training_waveforms(
     reference_frequency: float,
     waveform_approximant: str,
     right_pad: float,
+    training_waveform_duration: float | None = None,
 ):
     """
     Generates random training waveforms polarizations from a
@@ -41,6 +42,10 @@ def training_waveforms(
             Location of the defining point of the signal within
             the generated waveform relative to the right edge
             of the waveform (in seconds).
+        training_waveform_duration:
+            If given, cut the waveforms to their last this many
+            seconds once generated. They're generated
+            `waveform_duration` long either way.
 
     Returns:
         An IntrinsicParameterSet generated from the sampled parameters
@@ -60,6 +65,8 @@ def training_waveforms(
         waveform_approximant,
         right_pad,
     )
+    if training_waveform_duration is not None:
+        waveforms.crop_waveforms(training_waveform_duration)
     return waveforms
 
 

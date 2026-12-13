@@ -23,8 +23,8 @@ Directory layout:
   waveforms/test/{population}/{waveforms,rejected_parameters,psd}.hdf5
 
 Every waveform is generated its population's waveform_duration long.
-Training and validation waveforms are then cut to the shortest active population's
-when their branches are merged.
+Training and validation waveforms are then cut to their last training_waveform_duration
+seconds, if it's set.
 Segments, fetching and PSDs wildcard over {split}, "train" or "test", and
 fetching over each file's {start} and {duration}.
 Every waveform rule wildcards over a {population} (see Populations below).
@@ -82,15 +82,9 @@ def population_cfg(population, key):
 PREGENERATE_TRAINING_WAVEFORMS = config["pregenerate_training_waveforms"]
 
 
-# For multi-population training, it uses the end of each waveform, where the
-# merger is right_pad from the edge, and cuts every population's waveforms
-# to the shortest's length. Cutting them once, when a population's training and
-# validation branches are merged, means training reads only what it uses.
-# Testing waveforms keep their own population's length for injection.
-TRAINING_WAVEFORM_LENGTH = min(
-    int(config["sample_rate"] * population_cfg(p, "waveform_duration"))
-    for p in POPULATIONS
-)
+# Length training and validation waveforms are cropped to, keeping their ends,
+# or null to keep each population's waveform_duration.
+TRAINING_WAVEFORM_DURATION = config["training_waveform_duration"] or "null"
 
 
 def _population_params(*keys):
@@ -511,7 +505,6 @@ rule aggregate_testing_waveforms:
     params:
         ifos=config["ifos"],
         classes={"waveforms": "responses", "rejected_parameters": "parameters"},
-        num_samples=None,
     script:
         "scripts/aggregate_waveforms.py"
 
@@ -554,6 +547,7 @@ The PSDs are those of the last fetched train-background chunk.
         lowpass=config["lowpass"] or "null",
         # offset by branch so each branch samples different parameters
         seed=lambda wc: validation_seed(wc.population, wc.vbranch_id),
+        training_waveform_duration=TRAINING_WAVEFORM_DURATION,
     shell:
         "generate-validation-waveforms"
         " --num_signals {params.num_signals}"
@@ -571,13 +565,13 @@ The PSDs are those of the last fetched train-background chunk.
         " --psd {input.psd_file}"
         " --max_num_samples {params.max_num_samples}"
         " --seed {params.seed}"
+        " --training_waveform_duration {params.training_waveform_duration}"
         " --output_file {output}"
         " &> {log}"
 
 
 rule aggregate_val_waveforms:
-    """Merge a population's per-branch validation waveforms into its file,
-cut to TRAINING_WAVEFORM_LENGTH samples"""
+    """Merge a population's per-branch validation waveforms into its file."""
     input:
         waveforms=lambda wc: expand(
             str(val_waveforms_dir / "{population}" / "waveforms-{vbranch_id}.hdf5"),
@@ -596,7 +590,6 @@ cut to TRAINING_WAVEFORM_LENGTH samples"""
     params:
         ifos=config["ifos"],
         classes={"waveforms": "waveforms"},
-        num_samples=TRAINING_WAVEFORM_LENGTH,
     script:
         "scripts/aggregate_waveforms.py"
 
@@ -654,6 +647,7 @@ if PREGENERATE_TRAINING_WAVEFORMS:
             ),
             sample_rate=config["sample_rate"],
             right_pad=config["right_pad"],
+            training_waveform_duration=TRAINING_WAVEFORM_DURATION,
         shell:
             "generate-training-waveforms"
             " --num_signals {params.num_signals}"
@@ -664,6 +658,7 @@ if PREGENERATE_TRAINING_WAVEFORMS:
             " --reference_frequency {params.reference_frequency}"
             " --waveform_approximant {params.waveform_approximant}"
             " --right_pad {params.right_pad}"
+            " --training_waveform_duration {params.training_waveform_duration}"
             " --output_file {output}"
             " &> {log}"
 
@@ -675,8 +670,7 @@ if PREGENERATE_TRAINING_WAVEFORMS:
 
     rule aggregate_training_waveforms:
         """Merge a population's per-branch training waveforms into
-        training_waveforms_{population}.hdf5. Cut to TRAINING_WAVEFORM_LENGTH samples
-        """
+        training_waveforms_{population}.hdf5."""
         input:
             waveforms=lambda wc: expand(
                 str(training_waveforms_dir / "{population}" / "{tbranch_id}.hdf5"),
@@ -695,6 +689,5 @@ if PREGENERATE_TRAINING_WAVEFORMS:
         params:
             ifos=config["ifos"],
             classes={"waveforms": "polarizations"},
-            num_samples=TRAINING_WAVEFORM_LENGTH,
         script:
             "scripts/aggregate_waveforms.py"

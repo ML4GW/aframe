@@ -443,6 +443,25 @@ class BaseAframeDataset(pl.LightningDataModule):
 
         self._logger.info(f"Validated sample rate {sample_rate}")
 
+        kernel_size = int(
+            self.hparams.kernel_length * self.hparams.sample_rate
+        )
+        window_size = (
+            kernel_size
+            + self.filter_size
+            - self.right_pad_size
+            + int(self.waveform_sampler.right_pad * self.hparams.sample_rate)
+        )
+        waveform_size = self.waveform_sampler.val_waveform_size
+        if waveform_size < window_size:
+            raise ValueError(
+                "Waveforms are "
+                f"{waveform_size / self.hparams.sample_rate} s long, but "
+                "training needs at least "
+                f"{window_size / self.hparams.sample_rate}s of "
+                "each to cover the kernel around the merger"
+            )
+
         # load in our validation background up front and
         # compute which timeslides we'll do on this device
         # if we're doing distributed training so we'll know
@@ -590,28 +609,20 @@ class BaseAframeDataset(pl.LightningDataModule):
         # the background, each showing a different, overlapping
         # portion of the signal
         kernel_size = X.size(-1)
-        signal_idx = signals.shape[-1] - int(
-            self.waveform_sampler.right_pad * self.hparams.sample_rate
-        )
-        max_start = int(signal_idx - self.left_pad_size)
-        max_stop = max_start + kernel_size
-        pad = max_stop - signals.size(-1)
-        if pad > 0:
-            signals = torch.nn.functional.pad(signals, [0, pad])
+        signals = self.slice_waveforms(signals)
+        max_start = kernel_size - self.left_pad_size - self.right_pad_size
 
         # Prevent division by zero if we want only
         # a single validation view
         if self.hparams.num_valid_views == 1:
             step = 0
         else:
-            step = kernel_size - self.left_pad_size - self.right_pad_size
-            step /= self.hparams.num_valid_views - 1
+            step = max_start / (self.hparams.num_valid_views - 1)
 
         X_inj = []
         for i in range(self.hparams.num_valid_views):
             start = max_start - int(i * step)
-            stop = start + kernel_size
-            injected = X + signals[:, :, int(start) : int(stop)]
+            injected = X + signals[..., start : start + kernel_size]
             X_inj.append(injected)
         X_inj = torch.stack(X_inj)
 

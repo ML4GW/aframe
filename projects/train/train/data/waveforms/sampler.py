@@ -14,10 +14,9 @@ def check_waveform_files(fnames: list[Path], cls) -> tuple[float, int]:
     waveforms, which must be the same in every file.
 
     Files can hold different populations' waveforms, e.g. one population
-    each. Each population is generated at its own waveform_duration, and
-    the pipeline cuts its training and validation waveforms to the
-    shortest's length when it merges them, keeping their ends, where the
-    merger is right_pad seconds from the end.
+    each. Populations generated with different waveform_durations have to
+    be cut to one length, keeping their ends, where the merger is right_pad
+    seconds from the end, as the pipeline's training_waveform_duration does.
     """
     right_pads, sizes = set(), set()
     for fname in fnames:
@@ -27,6 +26,8 @@ def check_waveform_files(fnames: list[Path], cls) -> tuple[float, int]:
         sizes.add(round(first.duration * first.sample_rate))
     if len(right_pads) != 1:
         raise ValueError(f"{fnames} have different right_pads {right_pads}")
+    if len(sizes) != 1:
+        raise ValueError(f"{fnames} have different waveform sizes {sizes}")
     return right_pads.pop(), sizes.pop()
 
 
