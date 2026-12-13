@@ -456,7 +456,7 @@ class BaseAframeDataset(pl.LightningDataModule):
         if waveform_size < window_size:
             raise ValueError(
                 "Waveforms are "
-                f"{waveform_size / self.hparams.sample_rate} s long, but "
+                f"{waveform_size / self.hparams.sample_rate}s long, but "
                 "training needs at least "
                 f"{window_size / self.hparams.sample_rate}s of "
                 "each to cover the kernel around the merger"
