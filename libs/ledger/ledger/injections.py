@@ -448,6 +448,24 @@ class InjectionMetadata(Ledger):
         fields = filter(lambda x: x[1].metadata["kind"] == "waveform", fields)
         return [i[0] for i in fields]
 
+    def crop_waveforms(self, crop_duration: float) -> None:
+        """Crop every waveform to its last `crop_duration`.
+        The end is kept, so the merger stays `right_pad` seconds from it.
+
+        Raises:
+            ValueError: If the waveforms are shorter than `crop_duration`.
+        """
+        num_samples = round(crop_duration * self.sample_rate)
+        size = round(self.duration * self.sample_rate)
+        if num_samples > size:
+            raise ValueError(
+                f"Can't cut {self.duration} s waveforms to {crop_duration} s"
+            )
+        for key in self.waveform_fields:
+            waveforms = getattr(self, key)[..., -num_samples:]
+            setattr(self, key, np.ascontiguousarray(waveforms))
+        self.duration = num_samples / self.sample_rate
+
     @classmethod
     def compare_metadata(cls, key, ours, theirs):
         if key == "num_injections":

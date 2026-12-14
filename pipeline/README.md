@@ -198,10 +198,13 @@ from one population. To generate the waveforms of every active population:
 of every active population as the lists `val_waveform_files` and
 `training_waveform_files`. When training without the pipeline, list these
 files in the train config yourself. Each batch mixes the populations in
-proportion to how many training waveforms each one has. All waveforms are
-cut to the length of the shortest population, keeping the end where the
-merger is, so every population needs the same `right_pad`, and the shortest
-waveforms must still be long enough for `kernel_length`.
+proportion to how many training waveforms each one has. Training needs every
+population's waveforms to be the same length, with the same `right_pad`. When
+populations have different `waveform_duration`s, set `training_waveform_duration`:
+training and validation waveforms are cut to their last `training_waveform_duration`,
+keeping the end where the merger is. It can't be longer than the shortest
+`waveform_duration`, and training checks that it's long enough for `kernel_length`.
+Testing waveforms keep their full `waveform_duration`.
 
 **Inference.** All populations share one background distribution. `aggregate_background`
 merges it into `infer/background.hdf5`, and `aggregate_foreground` merges

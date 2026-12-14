@@ -57,8 +57,8 @@ class Hdf5WaveformLoader(torch.utils.data.IterableDataset):
     This has shown to produce increases in read-time speeds
     of over an order of magnitude.
 
-    Files can hold waveforms of different lengths, which are all cut to
-    the shortest by keeping their ends.
+    Every file's waveforms must be the same length, as the pipeline
+    generates them.
 
     Args:
         fnames:
@@ -131,10 +131,13 @@ class Hdf5WaveformLoader(torch.utils.data.IterableDataset):
                     stacklevel=2,
                 )
 
-        self.waveform_size = min(
+        sizes = {
             datasets[self.channels[0]].shape[-1]
             for datasets in self.mmap_datasets.values()
-        )
+        }
+        if len(sizes) != 1:
+            raise ValueError(f"Files have different waveform sizes: {sizes}")
+        self.waveform_size = sizes.pop()
         self.probs = np.array([i / self.total for i in self.sizes.values()])
         self.rng = np.random.default_rng()
 
@@ -168,9 +171,7 @@ class Hdf5WaveformLoader(torch.utils.data.IterableDataset):
     def load_chunk(self, fname, start, size):
         end = min(start + size, self.sizes[fname])
         return {
-            channel: self.mmap_datasets[fname][channel][
-                start:end, -self.waveform_size :
-            ]
+            channel: self.mmap_datasets[fname][channel][start:end]
             for channel in self.channels
         }
 

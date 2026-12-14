@@ -26,6 +26,7 @@ from ledger.injections import (
 sys.stdout = sys.stderr = open(snakemake.log[0], "w", buffering=1)
 
 ifos = snakemake.params.ifos
+
 CLASSES = {
     "responses": waveform_class_factory(
         ifos, InterferometerResponseSet, "ResponseSet"

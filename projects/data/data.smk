@@ -22,7 +22,9 @@ Directory layout:
   waveforms/train/val_waveforms/val_waveforms_{population}.hdf5
   waveforms/test/{population}/{waveforms,rejected_parameters,psd}.hdf5
 
-Every waveform is its population's waveform_duration long.
+Every waveform is generated its population's waveform_duration long.
+Training and validation waveforms are then cut to their last training_waveform_duration
+seconds, if it's set.
 Segments, fetching and PSDs wildcard over {split}, "train" or "test", and
 fetching over each file's {start} and {duration}.
 Every waveform rule wildcards over a {population} (see Populations below).
@@ -78,6 +80,29 @@ def population_cfg(population, key):
 # train_config), which either loads every population's training waveforms
 # from disk or generates them all on the fly.
 PREGENERATE_TRAINING_WAVEFORMS = config["pregenerate_training_waveforms"]
+
+
+# Length training and validation waveforms are cropped to, keeping their ends,
+# or null to keep each population's waveform_duration.
+TRAINING_WAVEFORM_DURATION = config["training_waveform_duration"] or "null"
+
+
+# Every population's waveform duration needs to be the same length. A pretrained model
+# needs no training or validation waveforms.
+if not config["pretrained_model_dir"]:
+    _durations = {p: population_cfg(p, "waveform_duration") for p in POPULATIONS}
+    if TRAINING_WAVEFORM_DURATION == "null":
+        if len(set(_durations.values())) > 1:
+            raise WorkflowError(
+                f"Active populations have different waveform_durations {_durations}, "
+                "so set training_waveform_duration to the length to cut their "
+                "training and validation waveforms to."
+            )
+    elif TRAINING_WAVEFORM_DURATION > min(_durations.values()):
+        raise WorkflowError(
+            f"training_waveform_duration {TRAINING_WAVEFORM_DURATION} is longer "
+            f"than the shortest waveform_duration in {_durations}."
+        )
 
 
 def _population_params(*keys):
@@ -540,6 +565,7 @@ The PSDs are those of the last fetched train-background chunk.
         lowpass=config["lowpass"] or "null",
         # offset by branch so each branch samples different parameters
         seed=lambda wc: validation_seed(wc.population, wc.vbranch_id),
+        training_waveform_duration=TRAINING_WAVEFORM_DURATION,
     shell:
         "generate-validation-waveforms"
         " --num_signals {params.num_signals}"
@@ -557,6 +583,7 @@ The PSDs are those of the last fetched train-background chunk.
         " --psd {input.psd_file}"
         " --max_num_samples {params.max_num_samples}"
         " --seed {params.seed}"
+        " --training_waveform_duration {params.training_waveform_duration}"
         " --output_file {output}"
         " &> {log}"
 
@@ -638,6 +665,7 @@ if PREGENERATE_TRAINING_WAVEFORMS:
             ),
             sample_rate=config["sample_rate"],
             right_pad=config["right_pad"],
+            training_waveform_duration=TRAINING_WAVEFORM_DURATION,
         shell:
             "generate-training-waveforms"
             " --num_signals {params.num_signals}"
@@ -648,6 +676,7 @@ if PREGENERATE_TRAINING_WAVEFORMS:
             " --reference_frequency {params.reference_frequency}"
             " --waveform_approximant {params.waveform_approximant}"
             " --right_pad {params.right_pad}"
+            " --training_waveform_duration {params.training_waveform_duration}"
             " --output_file {output}"
             " &> {log}"
 
@@ -658,7 +687,8 @@ if PREGENERATE_TRAINING_WAVEFORMS:
         localrule: True
 
     rule aggregate_training_waveforms:
-        """Merge a population's per-branch training waveforms into training_waveforms_{population}.hdf5."""
+        """Merge a population's per-branch training waveforms into
+        training_waveforms_{population}.hdf5."""
         input:
             waveforms=lambda wc: expand(
                 str(training_waveforms_dir / "{population}" / "{tbranch_id}.hdf5"),
