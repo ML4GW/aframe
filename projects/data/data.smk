@@ -87,6 +87,24 @@ PREGENERATE_TRAINING_WAVEFORMS = config["pregenerate_training_waveforms"]
 TRAINING_WAVEFORM_DURATION = config["training_waveform_duration"] or "null"
 
 
+# Every population's waveform duration needs to be the same length. A pretrained model
+# needs no training or validation waveforms.
+if not config["pretrained_model_dir"]:
+    _durations = {p: population_cfg(p, "waveform_duration") for p in POPULATIONS}
+    if TRAINING_WAVEFORM_DURATION == "null":
+        if len(set(_durations.values())) > 1:
+            raise WorkflowError(
+                f"Active populations have different waveform_durations {_durations}, "
+                "so set training_waveform_duration to the length to cut their "
+                "training and validation waveforms to."
+            )
+    elif TRAINING_WAVEFORM_DURATION > min(_durations.values()):
+        raise WorkflowError(
+            f"training_waveform_duration {TRAINING_WAVEFORM_DURATION} is longer "
+            f"than the shortest waveform_duration in {_durations}."
+        )
+
+
 def _population_params(*keys):
     """Rule params that read each of `keys` for the job's {population}."""
     return {key: lambda wc, key=key: population_cfg(wc.population, key) for key in keys}

@@ -138,7 +138,7 @@ def end_o3_ratesandpops(
 ) -> ConditionalPriorDict:
     """
     Priors are defined to match the distributions used by the LVK's Rates and
-    Populations group for CBC searches at the end of the third observing run.
+    Populations group for BBH searches at the end of the third observing run.
     https://zenodo.org/records/7890437.
 
     Define a Bilby `PriorDict` that matches the distributions used
@@ -196,7 +196,8 @@ def end_o3_ratesandpops_nsbh(
 
     Returns:
         prior:
-            `PriorDict` describing the binary black hole population
+            `PriorDict` describing the neutron star binary black hole
+            population
         detector_frame_prior:
             Boolean indicating which frame masses are defined in
     """
@@ -235,7 +236,7 @@ def end_o3_ratesandpops_bns(
 
     Returns:
         prior:
-            `PriorDict` describing the binary black hole population
+            `PriorDict` describing the binary neutron star population
         detector_frame_prior:
             Boolean indicating which frame masses are defined in
     """

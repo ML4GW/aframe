@@ -274,6 +274,17 @@ class BaseAframeDataset(pl.LightningDataModule):
         )
 
     @property
+    def unwhitened_kernel_size(self) -> int:
+        """
+        Length in samples of a kernel before whitening, which
+        crops `fduration / 2` seconds from each of its edges
+        """
+        return (
+            int(self.hparams.kernel_length * self.hparams.sample_rate)
+            + self.filter_size
+        )
+
+    @property
     def right_pad_size(self) -> int:
         """
         Minimum number of samples that the defining point of the
@@ -340,18 +351,7 @@ class BaseAframeDataset(pl.LightningDataModule):
         signal_idx = waveforms.shape[-1] - int(
             self.waveform_sampler.right_pad * self.hparams.sample_rate
         )
-        # Compute the size in samples of the unwhitened kernel
-        kernel_size = (
-            int(self.hparams.kernel_length * self.hparams.sample_rate)
-            + self.filter_size
-        )
-
-        if kernel_size < self.left_pad_size + self.right_pad_size:
-            raise ValueError(
-                f"Kernel size ({kernel_size}) cannot be less than total "
-                f"padding ({self.left_pad_size} + {self.right_pad_size})"
-            )
-
+        kernel_size = self.unwhitened_kernel_size
         start_idx = signal_idx - (kernel_size - self.right_pad_size)
         stop_idx = signal_idx + (kernel_size - self.left_pad_size)
 
@@ -443,12 +443,17 @@ class BaseAframeDataset(pl.LightningDataModule):
 
         self._logger.info(f"Validated sample rate {sample_rate}")
 
-        kernel_size = int(
-            self.hparams.kernel_length * self.hparams.sample_rate
-        )
+        kernel_size = self.unwhitened_kernel_size
+        if kernel_size < self.left_pad_size + self.right_pad_size:
+            raise ValueError(
+                f"Kernel size ({kernel_size}) cannot be less than total "
+                f"padding ({self.left_pad_size} + {self.right_pad_size})"
+            )
+
+        # slice_waveforms cuts each waveform to a window around its merger,
+        # and would pad waveforms shorter than that with zeros
         window_size = (
             kernel_size
-            + self.filter_size
             - self.right_pad_size
             + int(self.waveform_sampler.right_pad * self.hparams.sample_rate)
         )
@@ -608,7 +613,7 @@ class BaseAframeDataset(pl.LightningDataModule):
         # create `num_view` instances of the injection on top of
         # the background, each showing a different, overlapping
         # portion of the signal
-        kernel_size = X.size(-1)
+        kernel_size = self.unwhitened_kernel_size
         signals = self.slice_waveforms(signals)
         max_start = kernel_size - self.left_pad_size - self.right_pad_size
 
