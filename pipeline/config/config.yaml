@@ -214,6 +214,14 @@ mass_combos:
   - [20, 20]
   - [20, 10]
 
+# Sensitive volume at a single FAR (/yr), for a longer list of mass
+# combos, plotted in plots/{population}/sensitive_volume_at_far.html. Like
+# mass_combos and prior, a population can set its own under `populations`.
+# Leave sv_far_mass_combos null (or empty) to skip it. The background can't
+# reach a FAR below 1 / Tb.
+sv_far: 1
+sv_far_mass_combos: null
+
 # Data-quality veto categories to apply before computing sensitive volume.
 # Empty or null to apply none.
 # The O3 definitions have CAT1/CAT2/CAT3 plus GATES, while the O4 ones are
@@ -262,6 +270,7 @@ resources:
   aggregate_background: {mem_mb: 4096, runtime: 15}
   aggregate_foreground: {mem_mb: 4096, runtime: 15}
   sensitive_volume: {mem_mb: 16384, runtime: 15}
+  sensitive_volume_at_far: {mem_mb: 16384, runtime: 15}
 
 # --- GPUs --------------------------------------------------------------------
 # Slurm GPU partition for training.

@@ -216,6 +216,11 @@ sensitive volume from its own foreground, `mass_combos` and `prior` against
 the shared background, and saves it in `plots/{population}/`. `./run.sh sensitive_volume`
 runs it for every active population.
 
+For a population with `sv_far_mass_combos`, `compute_sensitive_volume_at_far`
+works out its sensitive volume at the single FAR `sv_far` (in /yr) for each of them,
+plotted as a bubble per mass combo. `./run.sh sensitive_volume_at_far` runs it for every
+such population.
+
 **R&P.** With `analysis_type: rnp`, the frames carry their own injections,
 so populations don't apply: inference writes a single
 `infer/foreground.hdf5`.
@@ -234,6 +239,7 @@ waveforms/test/{population}/{waveforms,rejected_parameters,psd}.hdf5
 infer/background.hdf5
 infer/foreground_{population}.hdf5
 plots/{population}/sensitive_volume.{hdf5,html}
+plots/{population}/sensitive_volume_at_far.{hdf5,html}
 {train,export,triton,infer,plots}/...
 logs/
 code/

@@ -9,6 +9,7 @@ from plots.core.constants import DEFAULT_NUM_FAR_POINTS
 from plots.core.data import AnalysisData
 from plots.core.gwtc3 import main as gwtc3_pipeline_sv
 from plots.core.sv import (
+    SensitiveVolumeAtFarPlot,
     SensitiveVolumePlot,
     comparisons_from_gwtc3_curves,
     compute_sensitive_volume,
@@ -191,3 +192,61 @@ def sensitive_volume(
         gwtc3_sv, gwtc3_err, mass_combos
     )
     SensitiveVolumePlot(result, comparisons).save(output_file, plot_file)
+
+
+def sensitive_volume_at_far(
+    background: Path,
+    foreground: Path,
+    rejected_params: Path,
+    ifos: list[str],
+    mass_combos: list[tuple],
+    source_prior: Callable,
+    far: float,
+    output_file: Path,
+    plot_file: Path,
+    log_file: Path | None = None,
+    sigma: float = 0.1,
+    verbose: bool = False,
+    vetos: list[VETO_CATEGORIES] | None = None,
+    veto_definer_file: Path | None = None,
+    veto_segments: Path | None = None,
+):
+    """
+    Compute and plot the sensitive volume of an aframe analysis at one
+    false alarm rate, as a bubble per mass combo
+
+    The arguments are those of `sensitive_volume`, plus:
+
+    Args:
+        far:
+            The false alarm rate to compute the sensitive volume at, in
+            units of years^-1. It's rounded down to the nearest the
+            background can give, `floor(far * Tb) / Tb`.
+    """
+    configure_logging(log_file, verbose)
+    data = AnalysisData.load(background, foreground, rejected_params)
+
+    start, stop = analysis_span(data.background)
+    logging.info(f"Loading in vetoes from {start} to {stop}")
+
+    # optionally apply vetos if the user passed a list of veto categories
+    if vetos is not None:
+        data = _apply_vetos(
+            data,
+            vetos,
+            ifos,
+            start,
+            stop,
+            veto_definer_file=veto_definer_file,
+            veto_segments=veto_segments,
+        )
+
+    source, _ = source_prior(DEFAULT_COSMOLOGY)
+    result = compute_sensitive_volume(
+        data,
+        mass_combos=mass_combos,
+        source_prior=source,
+        sigma=sigma,
+        far=far,
+    )
+    SensitiveVolumeAtFarPlot(result).save(output_file, plot_file)

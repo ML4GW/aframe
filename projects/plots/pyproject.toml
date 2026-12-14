@@ -53,6 +53,7 @@ vizapp-cuda = [
 
 [project.scripts]
 sensitive-volume = "plots.cli:main"
+sensitive-volume-at-far = "plots.cli:far_main"
 vizapp = "plots.vizapp.main:cli"
 
 [dependency-groups]
