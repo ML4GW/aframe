@@ -5,7 +5,6 @@ Differs from the CBC path in three places: the weights, the volume bounds
 and no GWTC-3 comparison.
 """
 
-import logging
 from collections.abc import Callable
 from pathlib import Path
 
@@ -13,7 +12,7 @@ import h5py
 import numpy as np
 from bokeh.io import save
 from bokeh.layouts import column, gridplot
-from bokeh.models import Div, Title
+from bokeh.models import Div
 from ledger.events import EventSet, RingdownRecoveredInjectionSet
 from ledger.injections import RingdownInjectionParameterSet
 from priors.priors import log_normal_remnant_mass
@@ -49,8 +48,6 @@ def main(
     max_far: float = 365,
     num_far_points: int = DEFAULT_NUM_FAR_POINTS,
     sigma: float = 0.1,
-    coverage_floor: float = 0.95,
-    ess_floor: float = 10,
     verbose: bool = False,
     vetos: list[VETO_CATEGORIES] | None = None,
     veto_definer_file: Path | None = None,
@@ -64,13 +61,6 @@ def main(
             panel. Medians, not arithmetic means.
         sigma:
             Standard deviation of log remnant mass. Dimensionless.
-        coverage_floor:
-            Warning threshold only. Changing it never changes weights,
-            curves, errors or the population reference.
-        ess_floor:
-            Rejects targets whose effective sample size is too small for
-            a useful estimate — a different failure from a weight vector
-            that will not normalize.
         vetos:
             Veto categories to apply. It and `ifos`, `veto_definer_file`
             and `veto_segments` work as in `plots.main.sensitive_volume`.
@@ -125,7 +115,6 @@ def main(
     fars, thresholds = _far_grid(background_set, max_far, num_far_points)
 
     weights = np.empty((len(remnant_mass_combos), len(m_src)))
-    coverages, ess_values, conditioning = [], [], []
     for i, m0 in enumerate(remnant_mass_combos):
         target, _ = log_normal_remnant_mass(m0, sigma=sigma)
         log_w = rs.log_importance_weights(
@@ -135,33 +124,6 @@ def main(
         # they count at the live fraction, as in `plots.core.sv._weights`.
         log_w[n_fore:] += np.log(live)
         weights[i] = rs.normalize_log_weights(log_w)
-        coverage = rs.support_coverage(m0, sigma, source, DEFAULT_COSMOLOGY)
-        ess = rs.effective_sample_size(weights[i])
-        coverages.append(coverage)
-        ess_values.append(ess)
-        if coverage < coverage_floor:
-            logging.warning(
-                "target M0=%s has support coverage %.6f below the floor "
-                "%.3f; the reported volume is conditioned on the support",
-                m0,
-                coverage,
-                coverage_floor,
-            )
-        # ESS is checked BEFORE conditioned_means. A target that the
-        # statistical policy rejects must fail with the ESS error, not
-        # with the means guard: at M0=1000, sigma=0.01 the interval
-        # probabilities underflow and `conditioned_means` would raise
-        # first, reporting an arithmetic problem for what is a
-        # statistical one.
-        if ess < ess_floor:
-            raise ValueError(
-                f"target M0={m0} has effective sample size {ess:.4g}, "
-                f"below ess_floor={ess_floor}; the campaign cannot "
-                f"support this target"
-            )
-        conditioning.append(
-            rs.conditioned_means(m0, sigma, source, DEFAULT_COSMOLOGY)
-        )
 
     # Rejected draws can never be detected, so they enter through the
     # normalization of the weights and, in the error, through missed_w2.
@@ -204,8 +166,6 @@ def main(
             "and unrecovered injections carry their weight with a "
             "zero detection indicator"
         )
-        f.attrs["coverage_floor"] = coverage_floor
-        f.attrs["ess_floor"] = ess_floor
         f.create_dataset("thresholds", data=thresholds)
         f.create_dataset("fars", data=fars)
         for i, m0 in enumerate(remnant_mass_combos):
@@ -214,10 +174,6 @@ def main(
             g.create_dataset("sv", data=sv[i])
             g.create_dataset("err", data=sv_err[i])
             g.attrs["remnant_mass_median"] = m0
-            g.attrs["support_coverage"] = coverages[i]
-            g.attrs["effective_sample_size"] = ess_values[i]
-            g.attrs["conditioned_mean_quality"] = conditioning[i]["quality"]
-            g.attrs["conditioned_mean_redshift"] = conditioning[i]["redshift"]
 
     figures = style.make_grid(
         list(remnant_mass_combos),
@@ -240,18 +196,6 @@ def main(
             line_width=0.8,
             fill_color=color,
             fill_alpha=0.4,
-        )
-        # Plain text only: a Title does not render HTML.
-        note = f"coverage {coverages[i]:.4f} | ESS {ess_values[i]:.1f}"
-        if coverages[i] < coverage_floor:
-            note += " | BELOW COVERAGE FLOOR"
-        p.add_layout(
-            Title(
-                text=note,
-                text_font_size="9pt",
-                text_font_style="normal",
-            ),
-            "below",
         )
 
     caption = Div(

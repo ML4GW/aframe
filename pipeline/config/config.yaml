@@ -220,9 +220,7 @@ mass_combos:
 
 # Ringdown runs only: median source-frame remnant masses (Msun) of the
 # log normal targets, one panel each, and the standard deviation of log
-# remnant mass (dimensionless). At sigma = 0.1 the ringdown prior's
-# support coverage of these is 1.0000, 0.9999, 0.9884 and 0.9573, all
-# above the 0.95 warning floor; a 250 Msun target covers only 0.528.
+# remnant mass (dimensionless).
 remnant_mass_combos: [40, 80, 120, 150]
 remnant_mass_sigma: 0.1
 

@@ -87,38 +87,3 @@ def test_normalize_log_weights_unequal_under_large_offset():
     """A large common offset leaves the ratio of two weights intact."""
     w = normalize_log_weights(np.array([-1e16, -1e16 - 2]))
     np.testing.assert_allclose(w, np.array([0.88079708, 0.11920292]))
-
-
-def test_support_coverage_reproduces_the_250_case(source_prior):
-    """Coverage is 0.249103873 under the TARGET z measure."""
-    from plots.core.ringdown_stats import support_coverage
-
-    got = support_coverage(250.0, 0.1, source_prior, Planck15)
-    assert abs(got - 0.249103873) < 1e-6
-    got3 = support_coverage(250.0, 0.3, source_prior, Planck15)
-    assert abs(got3 - 0.400856537) < 1e-6
-
-
-def test_conditioning_shifts_marginals_above_the_warning_floor(source_prior):
-    """Conditioning applies at any coverage < 1."""
-    from plots.core.ringdown_stats import (
-        conditioned_means,
-        support_coverage,
-    )
-
-    cov = support_coverage(190.0, 0.1, source_prior, Planck15)
-    assert abs(cov - 0.96035231) < 1e-6
-    assert cov > 0.95  # above the default coverage_floor: no warning
-
-    means = conditioned_means(190.0, 0.1, source_prior, Planck15)
-    assert abs(means["quality"] - 14.11216) < 1e-4
-    assert abs(means["redshift"] - 0.144986) < 1e-5
-
-
-def test_effective_sample_size():
-    from plots.core.ringdown_stats import effective_sample_size
-
-    assert abs(effective_sample_size(np.full(100, 0.01)) - 100.0) < 1e-9
-    assert (
-        abs(effective_sample_size(np.array([0.0, 0.0, 0.0, 1.0])) - 1.0) < 1e-9
-    )

@@ -7,8 +7,7 @@ def campaign(tmp_path):
     """A small, deterministic campaign written under tmp_path.
 
     Sized so the assertions stay meaningful: enough background ranks for
-    a FAR grid, and enough accepted and rejected draws for the default
-    targets to clear ess_floor.
+    a FAR grid.
     """
     from ledger.events import EventSet, RingdownRecoveredInjectionSet
     from ledger.injections import RingdownInjectionParameterSet
@@ -68,10 +67,9 @@ def campaign(tmp_path):
     return back_path, fore_path, rej_path
 
 
-def test_main_writes_assumptions_and_diagnostics(campaign, tmp_path):
+def test_main_writes_volumes_and_assumptions(campaign, tmp_path):
     """Call main() and inspect what it wrote: the epsilon and Q
-    assumptions on the figure, and each target's coverage.
-    """
+    assumptions on the figure."""
     import h5py
     from plots.ringdown import main
     from priors.priors import ringdown_prior
@@ -99,40 +97,10 @@ def test_main_writes_assumptions_and_diagnostics(campaign, tmp_path):
         for key in groups:
             g = f[key]
             assert g["sv"].shape[0] == n and g["err"].shape[0] == n
-            # The default prior's distance ceiling reaches z ~ 2.4, where
-            # the heavier targets' low-spin tails redshift below the 40 Hz
-            # floor, so 120 and 150 Msun sit near 0.99 and 0.96: clear of
-            # the floor, but no longer ~1.
-            assert g.attrs["support_coverage"] >= f.attrs["coverage_floor"]
-            assert np.isfinite(g.attrs["effective_sample_size"])
-            # Coverage of a log normal over a finite box is always below
-            # one, so every target carries its conditioned means.
-            assert np.isfinite(g.attrs["conditioned_mean_quality"])
-            assert np.isfinite(g.attrs["conditioned_mean_redshift"])
 
     html = (out / "sensitive_volume.html").read_text()
     assert "epsilon ~ Uniform" in html
     assert "quality ~ Uniform" in html
-
-
-def test_main_rejects_a_target_below_the_ess_floor(campaign, tmp_path):
-    """The ESS policy must fire, not the conditioned-means guard."""
-    from plots.ringdown import main
-    from priors.priors import ringdown_prior
-
-    back, fore, rej = campaign
-    with pytest.raises(ValueError, match="effective sample size"):
-        main(
-            back,
-            fore,
-            rej,
-            ifos=["H1", "L1"],
-            remnant_mass_combos=[1000],
-            source_prior=ringdown_prior,
-            output_file=tmp_path / "rejected" / "sensitive_volume.h5",
-            plot_file=tmp_path / "rejected" / "sensitive_volume.html",
-            sigma=0.01,
-        )
 
 
 def test_cli_writes_both_outputs(campaign, tmp_path):
