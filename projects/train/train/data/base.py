@@ -274,6 +274,17 @@ class BaseAframeDataset(pl.LightningDataModule):
         )
 
     @property
+    def unwhitened_kernel_size(self) -> int:
+        """
+        Length in samples of a kernel before whitening, which
+        crops `fduration / 2` seconds from each of its edges
+        """
+        return (
+            int(self.hparams.kernel_length * self.hparams.sample_rate)
+            + self.filter_size
+        )
+
+    @property
     def right_pad_size(self) -> int:
         """
         Minimum number of samples that the defining point of the
@@ -340,18 +351,7 @@ class BaseAframeDataset(pl.LightningDataModule):
         signal_idx = waveforms.shape[-1] - int(
             self.waveform_sampler.right_pad * self.hparams.sample_rate
         )
-        # Compute the size in samples of the unwhitened kernel
-        kernel_size = (
-            int(self.hparams.kernel_length * self.hparams.sample_rate)
-            + self.filter_size
-        )
-
-        if kernel_size < self.left_pad_size + self.right_pad_size:
-            raise ValueError(
-                f"Kernel size ({kernel_size}) cannot be less than total "
-                f"padding ({self.left_pad_size} + {self.right_pad_size})"
-            )
-
+        kernel_size = self.unwhitened_kernel_size
         start_idx = signal_idx - (kernel_size - self.right_pad_size)
         stop_idx = signal_idx + (kernel_size - self.left_pad_size)
 
@@ -442,6 +442,30 @@ class BaseAframeDataset(pl.LightningDataModule):
                 )
 
         self._logger.info(f"Validated sample rate {sample_rate}")
+
+        kernel_size = self.unwhitened_kernel_size
+        if kernel_size < self.left_pad_size + self.right_pad_size:
+            raise ValueError(
+                f"Kernel size ({kernel_size}) cannot be less than total "
+                f"padding ({self.left_pad_size} + {self.right_pad_size})"
+            )
+
+        # slice_waveforms cuts each waveform to a window around its merger,
+        # and would pad waveforms shorter than that with zeros
+        window_size = (
+            kernel_size
+            - self.right_pad_size
+            + int(self.waveform_sampler.right_pad * self.hparams.sample_rate)
+        )
+        waveform_size = self.waveform_sampler.val_waveform_size
+        if waveform_size < window_size:
+            raise ValueError(
+                "Waveforms are "
+                f"{waveform_size / self.hparams.sample_rate}s long, but "
+                "training needs at least "
+                f"{window_size / self.hparams.sample_rate}s of "
+                "each to cover the kernel around the merger"
+            )
 
         # load in our validation background up front and
         # compute which timeslides we'll do on this device
@@ -589,29 +613,21 @@ class BaseAframeDataset(pl.LightningDataModule):
         # create `num_view` instances of the injection on top of
         # the background, each showing a different, overlapping
         # portion of the signal
-        kernel_size = X.size(-1)
-        signal_idx = signals.shape[-1] - int(
-            self.waveform_sampler.right_pad * self.hparams.sample_rate
-        )
-        max_start = int(signal_idx - self.left_pad_size)
-        max_stop = max_start + kernel_size
-        pad = max_stop - signals.size(-1)
-        if pad > 0:
-            signals = torch.nn.functional.pad(signals, [0, pad])
+        kernel_size = self.unwhitened_kernel_size
+        signals = self.slice_waveforms(signals)
+        max_start = kernel_size - self.left_pad_size - self.right_pad_size
 
         # Prevent division by zero if we want only
         # a single validation view
         if self.hparams.num_valid_views == 1:
             step = 0
         else:
-            step = kernel_size - self.left_pad_size - self.right_pad_size
-            step /= self.hparams.num_valid_views - 1
+            step = max_start / (self.hparams.num_valid_views - 1)
 
         X_inj = []
         for i in range(self.hparams.num_valid_views):
             start = max_start - int(i * step)
-            stop = start + kernel_size
-            injected = X + signals[:, :, int(start) : int(stop)]
+            injected = X + signals[..., start : start + kernel_size]
             X_inj.append(injected)
         X_inj = torch.stack(X_inj)
 

@@ -77,6 +77,12 @@ pregenerate_training_waveforms: true
 # Number of condor jobs that training waveforms are split across when
 # pregenerate_training_waveforms is true.
 num_train_waveform_jobs: 100
+# Seconds to cut training and validation waveforms to once generated, keeping
+# their ends, where the merger is right_pad from the edge. Training needs every
+# population's waveforms the same length, so set it when active populations
+# have different waveform_durations; no longer than the shortest of them.
+# null keeps each population's waveform_duration.
+training_waveform_duration: null
 
 # --- Testing / validation waveforms ------------------------------------------
 num_testing_signals: 500000
@@ -140,6 +146,10 @@ remote_train: false
 # remote_run_dir: s3://aframe/runs/my-run
 # remote_background_dir: s3://aframe/data/train
 # remote_waveforms_dir: s3://aframe/data/waveforms/train
+
+# Directory holding a trained model_exported.pt2 and batch.hdf5.
+# When set, skips generating training data and training the model.
+pretrained_model_dir: null
 
 # --- Export & inference ------------------------------------------------------
 # Analysis type:

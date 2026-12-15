@@ -163,7 +163,10 @@ def build_container(project_name: str, container_root: Path) -> str:
         image=str(container_path),
         recipe=str(definition_path),
         sudo=False,
-        options=["--force"],
+        # On systems where the host's glibc is newer than the images, which
+        # happens on AlmaLinux 10 with Debian 12 images, building the container
+        # fails because it copies the host's fakeroot binary into the image.
+        options=["--force", "--ignore-fakeroot-command"],
         stream=True,
     )
     try:

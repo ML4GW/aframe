@@ -17,7 +17,8 @@ This rule adds the preprocessing args shared with inference, and any
 `train_overrides` from the config.
 """
 
-train_out = run_dir / "train"
+PRETRAINED_MODEL_DIR = config["pretrained_model_dir"]
+train_out = Path(PRETRAINED_MODEL_DIR or run_dir / "train")
 train_log_dir = log_dir / "train"
 
 TRAIN_CONTAINER = container("train")
@@ -77,7 +78,10 @@ train_cli_args += "".join(
 )
 
 
-if config["remote_train"]:
+if PRETRAINED_MODEL_DIR:
+    pass
+
+elif config["remote_train"]:
 
     rule train_remote:
         """Submit training to Nautilus and wait for the pod.

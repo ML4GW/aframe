@@ -35,6 +35,7 @@ waveform_type = read_waveform_type(as_paths(snakemake.input["waveforms"])[0])
 family = FAMILIES[waveform_type]
 
 ifos = snakemake.params.ifos
+
 CLASSES = {
     "responses": waveform_class_factory(ifos, family.responses, "ResponseSet"),
     "waveforms": waveform_class_factory(ifos, family.waveforms, "WaveformSet"),

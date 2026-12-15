@@ -14,6 +14,7 @@ def training_waveforms(
     reference_frequency: float,
     waveform_approximant: str,
     right_pad: float,
+    training_waveform_duration: float | None = None,
     waveform_type: Literal["cbc", "ringdown"] = "cbc",
 ):
     """
@@ -43,6 +44,10 @@ def training_waveforms(
             Location of the defining point of the signal within
             the generated waveform relative to the right edge
             of the waveform (in seconds).
+        training_waveform_duration:
+            If given, cut the waveforms to their last this many
+            seconds once generated. They're generated
+            `waveform_duration` long either way.
         waveform_type:
             Type of waveform to generate. Defaults to ``"cbc"``.
 
@@ -54,7 +59,7 @@ def training_waveforms(
     if not detector_frame_prior:
         samples = convert_to_detector_frame(samples)
 
-    return generate_polarizations(
+    waveforms = generate_polarizations(
         waveform_type,
         samples,
         minimum_frequency,
@@ -64,6 +69,9 @@ def training_waveforms(
         waveform_approximant,
         right_pad,
     )
+    if training_waveform_duration is not None:
+        waveforms.crop_waveforms(training_waveform_duration)
+    return waveforms
 
 
 def main(args):

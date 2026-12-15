@@ -1,7 +1,7 @@
 from data.waveforms.rejection import rejection_sample
 from data.waveforms.testing import testing_waveforms
 from data.waveforms.training import training_waveforms
-from data.waveforms.validation import main as validation_main
+from data.waveforms.validation import main as validation_waveforms
 from jsonargparse import ActionConfigFile, ArgumentParser
 
 training_parser = ArgumentParser()
@@ -17,6 +17,11 @@ validation_parser = ArgumentParser()
 validation_parser.add_argument("--config", action=ActionConfigFile)
 validation_parser.add_function_arguments(rejection_sample)
 validation_parser.add_argument("--output_file", "-o", type=str)
+# Validation waveforms are cut like training waveforms. Testing waveforms,
+# also rejection sampled, keep their whole waveform_duration.
+validation_parser.add_argument(
+    "--training_waveform_duration", type=float | None, default=None
+)
 
 
 def training(args=None):
@@ -38,4 +43,5 @@ def testing(args=None):
 
 
 def validation(args=None):
-    validation_main(validation_parser.parse_args(args))
+    cfg = validation_parser.parse_args(args)
+    validation_waveforms(cfg)
