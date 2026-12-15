@@ -1,0 +1,30 @@
+# A ringdown search: trains on and injects ml4gw damped-sinusoid
+# ringdowns instead of CBCs, and reports sensitive volume against log
+# normal remnant-mass targets. Start one with
+# `aframe-init snakemake --preset ringdown`.
+
+waveform_type: ringdown
+
+# For a ringdown, right_pad is the length of the ringdown itself: the
+# waveform is zero up to the onset, followed by right_pad seconds of
+# ringdown. 2 s is enough for the slowest-decaying ringdown the prior
+# allows (Q = 20 at 40 Hz, damping time 0.16 s).
+right_pad: 2.0
+
+populations:
+  ringdown:
+    prior: priors.priors.ringdown_prior
+    waveform_duration: 4.0
+active_populations: [ringdown]
+
+# These replace `left_pad` and `right_pad` in the train config. They
+# are the kernel pads, not the waveform `right_pad` above. For a CBC the
+# defining point is the merger and the informative part of the signal
+# precedes it, so train.yaml lets the merger sit as close as 0.05 s to
+# the right edge of the kernel. A ringdown's defining point is its onset
+# and everything before it is zero, so the pads are flipped: the onset
+# stays at least 1 s from the right edge, so the network always sees a
+# full second after onset.
+train_overrides:
+  data.left_pad: 0.1
+  data.right_pad: 1.0

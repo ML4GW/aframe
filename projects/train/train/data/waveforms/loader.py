@@ -7,7 +7,6 @@ from pathlib import Path
 import h5py
 import numpy as np
 import torch
-from ledger.injections import WaveformPolarizationSet
 
 from .sampler import WaveformSampler, check_waveform_files
 
@@ -34,9 +33,8 @@ class WaveformLoader(WaveformSampler):
     ) -> None:
         super().__init__(*args, **kwargs)
         self.training_waveform_files = list(training_waveform_files)
-        right_pad, _ = check_waveform_files(
-            self.training_waveform_files, WaveformPolarizationSet
-        )
+
+        right_pad, _ = check_waveform_files(self.training_waveform_files)
 
         if right_pad != self.right_pad:
             raise ValueError(

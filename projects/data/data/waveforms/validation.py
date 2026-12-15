@@ -1,5 +1,8 @@
 from data.waveforms.rejection import rejection_sample
-from ledger.injections import WaveformSet, waveform_class_factory
+from ledger.families import FAMILIES
+from ledger.injections import (
+    waveform_class_factory,
+)
 
 
 def main(args):
@@ -7,11 +10,8 @@ def main(args):
     output_file = args_dict.pop("output_file")
     crop_duration = args_dict.pop("training_waveform_duration")
 
-    cls = waveform_class_factory(
-        args_dict["ifos"],
-        WaveformSet,
-        "IfoWaveformSet",
-    )
+    base_cls = FAMILIES[args_dict["waveform_type"]].waveforms
+    cls = waveform_class_factory(args_dict["ifos"], base_cls, "IfoWaveformSet")
 
     parameters, _ = rejection_sample(**args_dict)
     waveform_set = cls(**parameters)

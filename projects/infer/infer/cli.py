@@ -22,7 +22,8 @@ from pathlib import Path
 import h5py
 import jsonargparse
 import torch
-from ledger.events import EventSet, RecoveredInjectionSet
+from ledger.events import EventSet
+from ledger.families import FAMILIES, read_waveform_type
 from utils.logging import configure_logging
 
 from infer.aggregate import merge_timeseries, write_timeseries
@@ -61,6 +62,17 @@ def _postprocessor(cfg, t0, shifts) -> Postprocessor:
     )
 
 
+def _waveform_type(cfg) -> str:
+    """Return the waveform family of this group's injections, read from
+    its first waveform file. All of a group's injections come from one
+    population, so one file is enough. A group with no waveform files
+    has no injections to recover, so the choice makes no difference
+    there and CBC is used."""
+    if cfg.waveforms:
+        return read_waveform_type(cfg.waveforms[0])
+    return "cbc"
+
+
 def _sequence(cfg, batch):
     """The stream sequence for a batch of branches that share one file."""
     fname = batch[0][1]["fname"]
@@ -81,6 +93,7 @@ def _sequence(cfg, batch):
         cfg.inference_sampling_rate,
         cfg.batch_size,
         cfg.recovery_window,
+        waveform_type=_waveform_type(cfg),
     )
 
 
@@ -205,9 +218,11 @@ def _merge_group(cfg, branches, scratch):
             zero_lag.append(fname)
         else:
             background.append(fname)
-    # R&P foregrounds are plain EventSets, not RecoveredInjectionSets.
+    # R&P foregrounds are plain EventSets, not recovered injection sets.
     foreground_cls = (
-        EventSet if cfg.analysis_type == "rnp" else RecoveredInjectionSet
+        EventSet
+        if cfg.analysis_type == "rnp"
+        else FAMILIES[_waveform_type(cfg)].recovered
     )
 
     event_sets = {

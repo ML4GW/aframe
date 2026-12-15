@@ -5,8 +5,11 @@ from pathlib import Path
 import h5py
 import numpy as np
 from gwpy.timeseries import TimeSeriesDict
-from ledger.events import EventSet, RecoveredInjectionSet
-from ledger.injections import InterferometerResponseSet, waveform_class_factory
+from ledger.events import EventSet
+from ledger.families import FAMILIES
+from ledger.injections import (
+    waveform_class_factory,
+)
 from utils.streaming import StreamLayout
 
 from infer.postprocess import Postprocessor
@@ -20,6 +23,13 @@ FNAME_PATTERNS = {
 FNAME_GROUPS = {k: f"(?P<{k}>{v})" for k, v in FNAME_PATTERNS.items()}
 FNAME_PATTERN = "{prefix}-{start}-{duration}.{suffix}".format(**FNAME_GROUPS)
 FNAME_RE = re.compile(FNAME_PATTERN)
+
+
+def response_set_cls_for(ifos, waveform_type):
+    """Return the response set class for these detectors and this waveform
+    family."""
+    base_cls = FAMILIES[waveform_type].responses
+    return waveform_class_factory(ifos, base_cls, "ResponseSet")
 
 
 def read_metadata(fname: str, ifo: str) -> tuple[float, float, int]:
@@ -36,14 +46,14 @@ def load_injections(
     start: float,
     end: float,
     shifts: list[float],
-) -> InterferometerResponseSet | None:
+    waveform_type: str = "cbc",
+):
     """The injections in `fname` between `start` and `end` at `shifts`, or
-    None if there's no file or no injections."""
+    None if there's no file or no injections. `waveform_type` is the family
+    the file was written with."""
     if fname is None:
         return None
-    cls = waveform_class_factory(
-        ifos, InterferometerResponseSet, "ResponseSet"
-    )
+    cls = response_set_cls_for(ifos, waveform_type)
     injection_set = cls.read(fname, start=start, end=end, shifts=shifts)
     return injection_set if len(injection_set) else None
 
@@ -101,6 +111,7 @@ class ShiftBatchSequence:
         inference_sampling_rate: float,
         batch_size: int,
         recovery_window: float,
+        waveform_type: str = "cbc",
     ):
         """
         Iterate over a background segment at several timeshifts at once,
@@ -133,17 +144,28 @@ class ShiftBatchSequence:
             recovery_window:
                 Largest time difference, in seconds, between an injection
                 and the event that recovers it
+            waveform_type:
+                Family the injection sets were generated from, which selects
+                the ledger classes used to read and recover them.
         """
         self.background_fname = background_fname
         self.recovery_window = recovery_window
         self.ifos = ifos
+        self.waveform_type = waveform_type
         self.sample_rate, self.t0, self.size = read_metadata(
             background_fname, ifos[0]
         )
         duration = self.size / self.sample_rate
 
         self.injection_sets = [
-            load_injections(fname, ifos, self.t0, self.t0 + duration, shift)
+            load_injections(
+                fname,
+                ifos,
+                self.t0,
+                self.t0 + duration,
+                shift,
+                waveform_type,
+            )
             for fname, shift in zip(waveform_fnames, shifts, strict=True)
         ]
         self.injected_idx = [
@@ -187,17 +209,14 @@ class ShiftBatchSequence:
                     x = np.concatenate([x, np.stack(x_inj)], axis=0)
                 yield x
 
-    def recover(
-        self, foreground: EventSet, index: int
-    ) -> RecoveredInjectionSet:
+    def recover(self, foreground: EventSet, index: int):
         """Match the foreground events of the shift at `index` to its
         injections, or return an empty set if it has none"""
+        cls = FAMILIES[self.waveform_type].recovered
         injections = self.injection_sets[index]
         if injections is None:
-            return RecoveredInjectionSet()
-        return RecoveredInjectionSet.recover(
-            foreground, injections, self.recovery_window
-        )
+            return cls()
+        return cls.recover(foreground, injections, self.recovery_window)
 
     @property
     def asd_source(self) -> list[int]:
@@ -211,9 +230,7 @@ class ShiftBatchSequence:
 
     def results(
         self, outputs: np.ndarray, postprocessors: list[Postprocessor]
-    ) -> list[
-        tuple[EventSet, RecoveredInjectionSet, np.ndarray, np.ndarray | None]
-    ]:
+    ) -> list[tuple[EventSet, EventSet, np.ndarray, np.ndarray | None]]:
         """
         Transform the raw outputs of each stream into events.
 
