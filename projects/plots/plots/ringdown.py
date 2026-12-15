@@ -89,7 +89,6 @@ def main(
 
     source, _ = source_prior(DEFAULT_COSMOLOGY)
     zmin, zmax = rs.redshift_bounds(source, DEFAULT_COSMOLOGY)
-    c_z = rs.redshift_ratio_norm(zmin, zmax, DEFAULT_COSMOLOGY)
     try:
         dec_prior = source["dec"]
     except KeyError:
@@ -118,7 +117,7 @@ def main(
     for i, m0 in enumerate(remnant_mass_combos):
         target, _ = log_normal_remnant_mass(m0, sigma=sigma)
         log_w = rs.log_importance_weights(
-            m_src, frequency, redshift, source, target, c_z
+            m_src, frequency, redshift, source, target
         )
         # Rejected draws have no injection time for a veto to remove, so
         # they count at the live fraction, as in `plots.core.sv._weights`.

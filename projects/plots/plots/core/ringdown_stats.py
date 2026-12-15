@@ -9,14 +9,14 @@ including spin, keeps the injections' distribution.
 
 The injections were drawn log-uniform in frequency and uniform in comoving
 volume, so a draw with frequency f, source-frame mass M and redshift z has
-weight
+weight proportional to
 
-    w = p_M(M) * (M / f) / q_f(f) * C_z / (1 + z)
+    p_M(M) * (M / f) / q_f(f) / (1 + z)
 
 p_M is the target mass density, and M / f turns it into a density in
 frequency, since M is proportional to 1 / f at fixed quality and redshift.
-q_f is the injections' frequency density, and C_z normalizes the redshift
-ratio.
+q_f is the injections' frequency density. Constant factors don't matter:
+the weights are normalized to sum to one over the draws.
 """
 
 import numpy as np
@@ -37,20 +37,8 @@ def redshift_bounds(source_prior, cosmology):
     return float(zmin), float(zmax)
 
 
-def redshift_ratio_norm(zmin, zmax, cosmology, n=2001):
-    """Normalization C_z of the target/source redshift density ratio.
-
-    The injection prior is uniform in comoving volume, q_z ~ dV_c/dz. The
-    target is p_z ~ (dV_c/dz)/(1+z). C_z makes p_z/q_z = C_z/(1+z) a
-    normalized ratio.
-    """
-    z = np.linspace(zmin, zmax, n)
-    dv = cosmology.differential_comoving_volume(z).value
-    return float(np.trapezoid(dv, z) / np.trapezoid(dv / (1 + z), z))
-
-
 def log_importance_weights(
-    mass_source, frequency, redshift, source_prior, target_prior, c_z
+    mass_source, frequency, redshift, source_prior, target_prior
 ):
     """Log of the unnormalized importance weight, per injection.
 
@@ -63,8 +51,7 @@ def log_importance_weights(
     # fixed quality and redshift.
     log_jacobian = np.log(mass_source) - np.log(frequency)
     log_q_f = source_prior["frequency"].ln_prob(frequency)
-    log_r_z = np.log(c_z) - np.log1p(redshift)
-    return log_p + log_jacobian - log_q_f + log_r_z
+    return log_p + log_jacobian - log_q_f - np.log1p(redshift)
 
 
 def normalize_log_weights(log_w):

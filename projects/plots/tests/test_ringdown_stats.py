@@ -7,7 +7,6 @@ from plots.core.ringdown_stats import (
     log_importance_weights,
     normalize_log_weights,
     redshift_bounds,
-    redshift_ratio_norm,
 )
 
 
@@ -26,12 +25,6 @@ def test_redshift_bounds(source_prior):
     zmin, zmax = redshift_bounds(source_prior, Planck15)
     assert abs(zmin - 0.0222) < 1e-3
     assert abs(zmax - 0.1980) < 1e-3
-
-
-def test_redshift_ratio_norm(source_prior):
-    zmin, zmax = redshift_bounds(source_prior, Planck15)
-    c_z = redshift_ratio_norm(zmin, zmax, Planck15)
-    assert abs(c_z - 1.14582999) < 1e-6
 
 
 def test_weight_is_proportional_to_closed_form(source_prior):
@@ -58,16 +51,10 @@ def test_weight_is_proportional_to_closed_form(source_prior):
     m_src = m_det / (1 + z)
 
     target, _ = log_normal_remnant_mass(80.0, sigma=0.1)
-    zmin, zmax = redshift_bounds(source_prior, Planck15)
-    c_z = redshift_ratio_norm(zmin, zmax, Planck15)
-    log_w = log_importance_weights(m_src, f, z, source_prior, target, c_z)
+    log_w = log_importance_weights(m_src, f, z, source_prior, target)
     oracle = target["remnant_mass_source"].prob(m_src) * m_src / (1 + z)
     ratio = np.exp(log_w) / oracle
-    # The constant is ln(10) * C_z under the stated
-    # convention. Tolerance follows bilby's interpolated distance prior,
-    # not machine precision.
     assert np.allclose(ratio, ratio[0], rtol=1e-6)
-    assert abs(ratio[0] / (np.log(10) * c_z) - 1) < 1e-6
 
 
 @pytest.mark.parametrize(
