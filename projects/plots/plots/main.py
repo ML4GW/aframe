@@ -1,8 +1,6 @@
 import logging
-from collections.abc import Callable
 from pathlib import Path
 
-from utils.cosmology import DEFAULT_COSMOLOGY
 from utils.logging import configure_logging
 
 from plots.core.constants import DEFAULT_NUM_FAR_POINTS
@@ -89,7 +87,6 @@ def sensitive_volume(
     rejected_params: Path,
     ifos: list[str],
     mass_combos: list[tuple],
-    source_prior: Callable,
     output_file: Path,
     plot_file: Path,
     gwtc3_file: Path,
@@ -169,11 +166,9 @@ def sensitive_volume(
             veto_segments=veto_segments,
         )
 
-    source, _ = source_prior(DEFAULT_COSMOLOGY)
     result = compute_sensitive_volume(
         data,
         mass_combos=mass_combos,
-        source_prior=source,
         max_far=max_far,
         num_far_points=num_far_points,
         sigma=sigma,

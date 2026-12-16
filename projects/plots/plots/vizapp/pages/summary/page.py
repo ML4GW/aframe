@@ -20,7 +20,6 @@ class Summary(Page):
         result = compute_sensitive_volume(
             self.app.data,
             mass_combos=self.app.mass_combos,
-            source_prior=self.app.source_prior,
             max_far=DEFAULT_VIZAPP_MAX_FAR,
             num_far_points=self.app.num_far_points,
         )
@@ -46,7 +45,6 @@ class Summary(Page):
         result = compute_sensitive_volume(
             self.app.data,
             mass_combos=self.app.mass_combos,
-            source_prior=self.app.source_prior,
             max_far=DEFAULT_VIZAPP_MAX_FAR,
             num_far_points=self.app.num_far_points,
         )

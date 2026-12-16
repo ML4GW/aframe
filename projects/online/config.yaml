@@ -52,7 +52,6 @@ sample_rate: 2048
 astro_event_rate: 30.4
 astro_rate_redshift: 0.2
 astro_rate_index: 2.5
-source_prior: priors.priors.end_o3_ratesandpops
 kernel_length: 1.5
 online_inference_rate: 512
 offline_inference_rate: 4

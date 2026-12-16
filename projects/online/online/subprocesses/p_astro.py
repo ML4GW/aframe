@@ -1,7 +1,6 @@
 import logging
 import pickle
 import time
-from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -12,7 +11,6 @@ from p_astro.background import KdeAndPolynomialBackground
 from p_astro.foreground import KdeForeground
 from p_astro.p_astro import Pastro
 from torch.multiprocessing import Queue
-from utils.cosmology import DEFAULT_COSMOLOGY
 
 from .utils import subprocess_wrapper
 
@@ -32,7 +30,6 @@ def fit_or_load_pastro(
     foreground_path: Path,
     rejected_path: Path,
     astro_event_rate: float,
-    source_prior: Callable,
     rate_index: float,
     rate_redshift: float,
 ) -> Pastro:
@@ -50,9 +47,6 @@ def fit_or_load_pastro(
             Path to rejected injection set.
         astro_event_rate:
             Expected rate of astrophysical events at `rate_redshift`
-        source_prior:
-            Function that returns the prior the injections were drawn
-            from, given a cosmology. Called as `source_prior(cosmology)[0]`
         rate_index:
             Power-law index of the event rate in (1 + z)
         rate_redshift:
@@ -81,7 +75,6 @@ def fit_or_load_pastro(
             foreground,
             rejected,
             astro_event_rate,
-            source_prior(DEFAULT_COSMOLOGY)[0],
             rate_index=rate_index,
             rate_redshift=rate_redshift,
         )
@@ -100,7 +93,6 @@ def pastro_subprocess(
     foreground_path,
     rejected_path,
     astro_event_rate,
-    source_prior,
     rate_index,
     rate_redshift,
     gdb: "GraceDb",
@@ -116,7 +108,6 @@ def pastro_subprocess(
         foreground_path,
         rejected_path,
         astro_event_rate=astro_event_rate,
-        source_prior=source_prior,
         rate_index=rate_index,
         rate_redshift=rate_redshift,
     )
