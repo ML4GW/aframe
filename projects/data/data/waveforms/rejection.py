@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from bilby.core.prior import Prior, PriorDict
 from bilby.core.utils import random as bilby_random
 from data.waveforms.utils import convert_to_detector_frame, load_psds
 from ledger.injections import (
@@ -14,6 +15,57 @@ from ledger.injections import (
 from ml4gw.gw import compute_ifo_snr, compute_observed_strain, get_ifo_geometry
 
 ResponseSetFields = dict[str, np.ndarray | float]
+
+
+def sampling_log_pdfs(
+    prior: PriorDict,
+    params: dict[str, np.ndarray],
+    detector_frame_prior: bool,
+) -> dict[str, np.ndarray]:
+    """
+    Log densities for the redshift, masses, and spins of each sample drawn
+    from the prior.
+
+    Args:
+        prior:
+            Prior the draws came from
+        params:
+            Dictionary of parameter arrays keyed by the names of the
+            distribution in the prior. Parameters must be passed to this
+            function before any conversion to detector frame.
+        detector_frame_prior:
+            Whether the prior's masses are given in the detector frame.
+
+    Returns:
+        Dictionary containing `log_pdf_redshift`, `log_pdf_mass_source`, and
+        `log_pdf_spin` for each sample. If spins are not defined, or are set
+        to a constant value, an array of NaN is returned for its log PDF.
+    """
+    log_pdf_redshift = prior["redshift"].ln_prob(params["redshift"])
+
+    log_jacobian = (
+        2 * np.log(1 + params["redshift"]) if detector_frame_prior else 0
+    )
+    masses = {key: params[key] for key in ("mass_1", "mass_2")}
+    log_pdf_mass_source = prior.ln_prob(masses, axis=0) + log_jacobian
+
+    spin_keys = ("a_1", "a_2", "tilt_1", "tilt_2")
+    log_pdf_spin = 0
+    for key in spin_keys:
+        if (
+            key not in prior
+            or not isinstance(prior[key], Prior)
+            or prior[key].is_fixed
+        ):
+            log_pdf_spin = np.full_like(log_pdf_mass_source, np.nan)
+            break
+        log_pdf_spin += prior[key].ln_prob(params[key])
+
+    return {
+        "log_pdf_redshift": log_pdf_redshift,
+        "log_pdf_mass_source": log_pdf_mass_source,
+        "log_pdf_spin": log_pdf_spin,
+    }
 
 
 def rejection_sample(
@@ -66,6 +118,7 @@ def rejection_sample(
     num_samples = num_signals
     while total_accepted < num_signals:
         params = prior.sample(num_samples)
+        log_pdfs = sampling_log_pdfs(prior, params, detector_frame_prior)
         if not detector_frame_prior:
             params = convert_to_detector_frame(params)
         if num_samples == 1:
@@ -115,6 +168,9 @@ def rejection_sample(
         # add all snrs: masking will take place in for loop below
         params["snr"] = snrs
         params["ifo_snrs"] = ifo_snrs.numpy()
+
+        # insert the log pdfs
+        params |= log_pdfs
 
         num_injections += len(snrs)
         mask = snrs >= snr_threshold

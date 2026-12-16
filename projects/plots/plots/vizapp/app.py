@@ -1,5 +1,4 @@
 import logging
-from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -31,7 +30,6 @@ class App:
         results_dir: Path,
         ifos: list[str],
         mass_combos: list[tuple],
-        source_prior: Callable,
         kernel_length: float,
         asd_length: float,
         highpass: float,
@@ -60,7 +58,6 @@ class App:
         self.population = population
         self.ifos = ifos
         self.mass_combos = mass_combos
-        self.source_prior, _ = source_prior()
         self.kernel_length = kernel_length
         self.asd_length = asd_length
         self.highpass = highpass
