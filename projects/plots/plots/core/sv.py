@@ -2,16 +2,15 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import h5py
 import numpy as np
 from bokeh import io
 from bokeh.layouts import gridplot
 from bokeh.models import ColumnDataSource
+from ledger.injections import InjectionParameterSet
 from utils.cosmology import (
     DEFAULT_COSMOLOGY,
-    get_astrophysical_volume,
     log_dNdz,
 )
 
@@ -19,24 +18,6 @@ from plots.core import compute, style
 from plots.core.constants import DEFAULT_NUM_FAR_POINTS, SECONDS_PER_YEAR
 from plots.core.data import AnalysisData
 from plots.core.gwtc3 import logprob_mass_lognorm
-
-if TYPE_CHECKING:
-    from bilby.core.prior import PriorDict
-
-
-def get_prob(prior, ledger):
-    """Evaluate a prior's source-frame masses and redshift on injections.
-
-    Including redshift carries the `p_target(z) / p_source(z)` factor,
-    which is proportional to `1/(1+z)` for the default comoving-volume
-    source prior.
-    """
-    sample = {
-        "mass_1": ledger.mass_1_source,
-        "mass_2": ledger.mass_2_source,
-        "redshift": ledger.redshift,
-    }
-    return prior.prob(sample, axis=0)
 
 
 def _combo_key(combo) -> str:
@@ -105,23 +86,56 @@ def _far_grid(background, max_far: float, num_far_points: int):
     return fars, thresholds
 
 
-def _weights(
+def _draws(
     data: AnalysisData,
+) -> tuple[InjectionParameterSet, np.ndarray]:
+    """
+    Combine data from the foreground and rejected ledgers into a
+    single ledger.
+    """
+    draws = InjectionParameterSet()
+    draws.append(data.foreground)
+    draws.append(data.rejected)
+
+    # Count rejected samples less based on the live fraction after vetos.
+    # Foreground samples were already vetoed, and so count fully.
+    live_fraction = data.live_fraction
+    live_fractions = np.ones(len(data.foreground) + len(data.rejected))
+    live_fractions[len(data.foreground) :] *= live_fraction
+
+    return draws, live_fractions
+
+
+def _log_redshift_weights(draws: InjectionParameterSet) -> np.ndarray:
+    """
+    Compute the log weights reweighting from the density each redshift was
+    drawn with to the target.
+    """
+    log_target = log_dNdz(draws.redshift, DEFAULT_COSMOLOGY)
+    log_source = draws.log_pdf_redshift
+    return log_target - log_source
+
+
+def _weights(
+    draws: InjectionParameterSet,
+    live_fractions: np.ndarray,
+    num_foreground: int,
     mass_combos: list[tuple[float, float]],
-    source_prior: "PriorDict",
     sigma: float,
 ) -> tuple[np.ndarray, np.ndarray]:
     """
     Importance weights reweighting injections to each target population.
 
     Args:
-        data:
-            AnalysisData object containing foreground and rejected ledgers,
-            as well as the live fraction after vetoes
+        draws: The combined foreground and rejected draws created by `_draws`,
+            with foreground first.
+        live_fractions:
+            The live fraction weight to apply to each draw, returned by
+            `_draws`. 1 for foreground and `live_fraction` for rejected.
+        num_foreground:
+            The number of foreground draws in `draws`
         mass_combos:
             List of (m1, m2) central source frame masses
-        source_prior:
-            The instantiated prior that injections were drawn from
         sigma:
             Width of each log-normal distribution, in natural-log mass
 
@@ -131,19 +145,12 @@ def _weights(
         weights, with shape `(C,)`. Both are normalized over the foreground
         plus the live fraction of the rejected draws.
     """
-    # The source density doesn't depend on the target so it can be
-    # evaluated up front
-    log_source = np.log(get_prob(source_prior, data.foreground))
-    log_source_rejected = np.log(get_prob(source_prior, data.rejected))
+    # The redshift part of the weights doesn't depend on the mass combo,
+    # so it can be evaluated outside the loop.
+    log_redshift_weights = _log_redshift_weights(draws)
 
-    # Likewise, the redshift part of the target population is independent
-    # of the mass combo, so it can be evaluated outside the loop.
-    log_redshift = log_dNdz(data.foreground.redshift, DEFAULT_COSMOLOGY)
-    log_redshift_rejected = log_dNdz(data.rejected.redshift, DEFAULT_COSMOLOGY)
-
-    weights = np.zeros((len(mass_combos), len(log_source)))
+    weights = np.zeros((len(mass_combos), num_foreground))
     rejected_w2 = np.zeros(len(mass_combos))
-    live = data.live_fraction
     for i, combo in enumerate(mass_combos):
         logging.info(f"Computing likelihoods under {combo} log normal")
         params = {
@@ -152,56 +159,45 @@ def _weights(
             "sig_lognorm_m1": sigma,
             "sig_lognorm_m2": sigma,
         }
-        weight = np.exp(
-            logprob_mass_lognorm(
-                data.foreground.mass_1_source,
-                data.foreground.mass_2_source,
-                params,
-            )
-            + log_redshift
-            - log_source
+        log_mass = logprob_mass_lognorm(
+            draws.mass_1_source, draws.mass_2_source, params
         )
-        rejected_weights = np.exp(
-            logprob_mass_lognorm(
-                data.rejected.mass_1_source,
-                data.rejected.mass_2_source,
-                params,
-            )
-            + log_redshift_rejected
-            - log_source_rejected
+        weight = np.exp(
+            log_mass - draws.log_pdf_mass_source + log_redshift_weights
         )
 
-        norm = weight.sum() + live * rejected_weights.sum()
+        norm = (weight * live_fractions).sum()
         if norm > 0:
             weight /= norm
-            rejected_weights /= norm
 
-        weights[i] = weight
-        rejected_w2[i] = live * (rejected_weights**2).sum()
+        weights[i] = weight[:num_foreground]
+        rejected_w2[i] = (
+            live_fractions[num_foreground:] * (weight[num_foreground:] ** 2)
+        ).sum()
 
     return weights, rejected_w2
 
 
-def _astrophysical_volume(source_prior: "PriorDict") -> float:
-    """Total volume the injections were drawn from, in Gpc^3."""
-    logging.info("Computing maximum astrophysical volume")
-    zprior = source_prior["redshift"]
-    try:
-        decprior = source_prior["dec"]
-    except KeyError:
-        decrange = None
-    else:
-        decrange = (decprior.minimum, decprior.maximum)
-    v0 = get_astrophysical_volume(
-        zprior.minimum, zprior.maximum, DEFAULT_COSMOLOGY, decrange
+def _injected_volume(
+    draws: InjectionParameterSet, live_fractions: np.ndarray
+) -> float:
+    """
+    Estimate the injected volume based on the mean of the weights
+    of the redshifts.
+
+    Each weight is (dVc/dz / (1 + z)) / p(z), so the expected value
+    is the integral over w * p(z) dz, resulting in the injected
+    volume.
+    """
+    log_redshift_weights = _log_redshift_weights(draws)
+    return np.sum(np.exp(log_redshift_weights) * live_fractions) / np.sum(
+        live_fractions
     )
-    return v0 / 10**9
 
 
 def compute_sensitive_volume(
     data: AnalysisData,
     mass_combos: list[tuple],
-    source_prior: "PriorDict",
     max_far: float = 365,
     num_far_points: int = DEFAULT_NUM_FAR_POINTS,
     sigma: float = 0.1,
@@ -211,15 +207,16 @@ def compute_sensitive_volume(
     Args:
         data: the background, foreground and rejected ledgers
         mass_combos: `(m1, m2)` pairs to compute curves for
-        source_prior: the (already instantiated) prior the injections
-            were drawn from
         max_far: largest false alarm rate to compute out to, per year
         num_far_points: number of points in the FAR grid
         sigma: width of the log normal mass distributions
     """
-    v0 = _astrophysical_volume(source_prior)
+    draws, live_fractions = _draws(data)
+    v0 = _injected_volume(draws, live_fractions)
     fars, thresholds = _far_grid(data.background, max_far, num_far_points)
-    weights, rejected_w2 = _weights(data, mass_combos, source_prior, sigma)
+    weights, rejected_w2 = _weights(
+        draws, live_fractions, len(data.foreground), mass_combos, sigma
+    )
 
     stats = data.foreground.detection_statistic
     logging.info("Computing sensitive volume at thresholds")

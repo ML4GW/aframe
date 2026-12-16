@@ -31,6 +31,9 @@ def _intrinsic_params(rng, n):
         "psi": rng.uniform(0, np.pi, size=n),
         "theta_jn": rng.uniform(0, np.pi, size=n),
         "phase": rng.uniform(0, 2 * np.pi, size=n),
+        "log_pdf_redshift": np.zeros(n),
+        "log_pdf_mass_source": np.zeros(n),
+        "log_pdf_spin": np.zeros(n),
     }
 
 
