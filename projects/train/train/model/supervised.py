@@ -208,6 +208,114 @@ class SupervisedAframeRegression(SupervisedAframe):
         return {"optimizer": optimizer, "lr_scheduler": scheduler_config}
 
 
+class SupervisedAframeTransferRegression(SupervisedAframe):
+    def __init__(
+        self,
+        arch: SupervisedArchitecture,
+        alpha: float = 20,
+        sigma: float = 0.01,
+        *args,
+        **kwargs,
+    ) -> None:
+        super().__init__(arch, *args, **kwargs)
+        self.alpha = alpha
+        self.sigma = sigma
+
+    def weighted_mse_loss(self, heatmap_hat, heatmap):
+        true_peak_mask = heatmap > 0
+        false_peak_mask = heatmap_hat > 0.1
+        peak_mask = true_peak_mask | false_peak_mask
+        weights = 1 + self.alpha * peak_mask
+        peak_loss = weights * (heatmap_hat - heatmap) ** 2
+        peak_loss = peak_loss[peak_mask]
+        bg_loss = torch.clamp(heatmap_hat[~peak_mask], min=0) ** 2
+        return peak_loss.mean() + bg_loss.mean()
+
+    def generate_heatmap(
+        self, mu: Tensor, sigma: float, length: int
+    ) -> Tensor:
+        x = torch.arange(length, device=mu.device).float()
+        sigma *= length
+        heatmap = torch.exp(-((x - mu.unsqueeze(-1)) ** 2) / (2 * sigma**2))
+        return heatmap
+
+    def train_step(self, batch: tuple[Tensor, Tensor]) -> Tensor:
+        X, mu = batch
+        heatmap_hat = self(X)
+        mu *= heatmap_hat.shape[-1]
+        heatmap = self.generate_heatmap(
+            mu, sigma=self.sigma, length=heatmap_hat.shape[-1]
+        )
+        return self.weighted_mse_loss(heatmap_hat, heatmap)
+
+    def training_step(self, batch: tuple[Tensor, Tensor]) -> Tensor:
+        loss = self.train_step(batch)
+        self.log(
+            "train_loss",
+            loss,
+            on_step=True,
+            on_epoch=True,
+            prog_bar=True,
+            logger=True,
+            sync_dist=True,
+            batch_size=batch[0].shape[0],
+        )
+        return loss
+
+    def validation_step(self, batch, _) -> None:
+        shift, X_inj, mu = batch
+        num_views, batch, *shape = X_inj.shape
+        X_inj = X_inj.view(num_views * batch, *shape)
+        heatmap_fg_hat = self.score(X_inj)
+        mu = mu.view(num_views * batch) * heatmap_fg_hat.shape[-1]
+        heatmap_fg = self.generate_heatmap(
+            mu, self.sigma, heatmap_fg_hat.shape[-1]
+        )
+        heatmap_fg_hat = heatmap_fg_hat.view(
+            num_views, batch, heatmap_fg_hat.shape[-1]
+        )
+        heatmap_fg = heatmap_fg.view(num_views, batch, heatmap_fg.shape[-1])
+        metric_dict = {}
+        for i in range(num_views):
+            metric_dict[f"valid_fg_weighted_mse_view_{i}"] = (
+                self.weighted_mse_loss(heatmap_fg_hat[i], heatmap_fg[i])
+            )
+        metric_dict["valid_fg_weighted_mse"] = self.weighted_mse_loss(
+            heatmap_fg_hat, heatmap_fg
+        )
+        self.log_dict(
+            metric_dict,
+            on_epoch=True,
+            sync_dist=True,
+            batch_size=batch,
+        )
+
+    def configure_optimizers(self):
+        if not torch.distributed.is_initialized():
+            world_size = 1
+        else:
+            world_size = torch.distributed.get_world_size()
+        lr = self.hparams.learning_rate * world_size
+        logger.info(f"Scaled lr by {world_size} to {lr}")
+        dilated_layer_params = self.model.dilated_layer.parameters()
+        heatmap_params = self.model.heatmap_head.parameters()
+        optimizer = torch.optim.AdamW(
+            [
+                {"params": dilated_layer_params, "lr": lr},
+                {"params": heatmap_params, "lr": lr},
+            ],
+            weight_decay=self.hparams.weight_decay,
+        )
+        scheduler = torch.optim.lr_scheduler.OneCycleLR(
+            optimizer,
+            pct_start=self.hparams.pct_lr_ramp,
+            max_lr=lr,
+            total_steps=self.trainer.estimated_stepping_batches,
+        )
+        scheduler_config = {"scheduler": scheduler, "interval": "step"}
+        return {"optimizer": optimizer, "lr_scheduler": scheduler_config}
+
+
 class SupervisedMultiModalAframe(SupervisedAframe):
     def __init__(self, arch: SupervisedArchitecture, *args, **kwargs) -> None:
         super().__init__(arch, *args, **kwargs)

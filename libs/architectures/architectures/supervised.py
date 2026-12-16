@@ -494,3 +494,80 @@ class SupervisedTimeDomainRegression(SupervisedArchitecture):
         x = torch.flatten(x, 1)
         y = self.backbone.fc(x)
         return y, heatmap.squeeze(1)
+
+
+class SupervisedTransferRegression(SupervisedArchitecture):
+    def __init__(
+        self,
+        in_channels: int,
+        kernel_size: int = 3,
+        final_activation: str | None = "sigmoid",
+    ) -> None:
+        super().__init__()
+        self.dilated_layer = nn.Sequential(
+            nn.Conv1d(
+                in_channels,
+                in_channels,
+                kernel_size=kernel_size,
+                padding=2,
+                dilation=2,
+            ),
+            nn.ReLU(),
+            nn.Conv1d(
+                in_channels,
+                in_channels,
+                kernel_size=kernel_size,
+                padding=8,
+                dilation=8,
+            ),
+            nn.ReLU(),
+            nn.Conv1d(
+                in_channels,
+                in_channels,
+                kernel_size=kernel_size,
+                padding=32,
+                dilation=32,
+            ),
+            nn.ReLU(),
+        )
+
+        activation = (
+            nn.Sigmoid()
+            if final_activation == "sigmoid"
+            else ClippedLeakyReLU()
+        )
+        self.heatmap_head = nn.Sequential(
+            nn.Conv1d(in_channels, 128, kernel_size=3, padding=1),
+            nn.ReLU(),
+            nn.Conv1d(128, 1, kernel_size=1, bias=False),
+            activation,
+        )
+        _convert_padding_mode(self)
+
+    def forward(self, x):
+        x = self.heatmap_head(self.dilated_layer(x))
+        return x.squeeze(1)
+
+
+class SupervisedTransferRegressionCombined(SupervisedArchitecture):
+    def __init__(
+        self,
+        resnet: torch.nn.Module,
+        regresser: torch.nn.Module,
+    ) -> None:
+        super().__init__()
+        self.resnet = resnet
+        self.regresser = regresser
+        self.avgpool = nn.AdaptiveAvgPool1d(1)
+
+    def forward(self, X):
+        X = self.resnet.conv1(X)
+        X = self.resnet.bn1(X)
+        X = self.resnet.relu(X)
+        X = self.resnet.maxpool(X)
+        for layer in self.resnet.residual_layers.children():
+            X = layer(X)
+
+        detection_statistic = self.resnet.fc(self.avgpool(X).flatten(1))
+        heatmap = self.regresser(X)
+        return detection_statistic, heatmap
