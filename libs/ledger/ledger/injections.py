@@ -691,21 +691,36 @@ class WaveformPolarizationSet(InjectionMetadata, BilbyParameterSet):
 
 
 @dataclass
-class InjectionParameterSet(ExtrinsicParameterSet, IntrinsicParameterSet):
-    """Intrinsic and extrinsic parameters for injection campaign.
-
-    Combines extrinsic and intrinsic parameters along with SNR information
-    for injections into detector data.
+class SampleDrawSet(Ledger):
+    """Quantities recorded for each draw when an injection is sampled.
 
     Attributes:
-        snr: Overall signal-to-noise ratio.
+        snr: Detector network signal-to-noise ratio.
         ifo_snrs: SNR in each individual interferometer.
         ifos: List of interferometer names.
+        log_pdf_redshift: Log density of the drawn redshift.
+        log_pdf_mass_source: Log density of the source-frame masses given the
+            redshift.
+        log_pdf_spin: Log density of the spin magnitudes and tilts.
     """
 
     snr: np.ndarray = parameter()
     ifo_snrs: np.ndarray = parameter()
     ifos: list[str] = metadata(default_factory=list)
+    log_pdf_redshift: np.ndarray = parameter()
+    log_pdf_mass_source: np.ndarray = parameter()
+    log_pdf_spin: np.ndarray = parameter()
+
+
+@dataclass
+class InjectionParameterSet(
+    ExtrinsicParameterSet, IntrinsicParameterSet, SampleDrawSet
+):
+    """Intrinsic and extrinsic parameters for injection campaign.
+
+    Combines extrinsic and intrinsic parameters, their sampling PDFs, and
+    the SNR information for injections into detector data.
+    """
 
     @classmethod
     def compare_metadata(cls, key, ours, theirs):
