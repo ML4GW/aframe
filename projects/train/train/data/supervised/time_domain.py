@@ -4,9 +4,12 @@ from typing import Literal
 import torch
 from ml4gw.transforms import Heterodyne
 from ml4gw.utils.slicing import sample_kernels
+from torch.export.passes import move_to_device_pass
 from utils.augmentation import select_top_k
 
 from train.data.supervised.supervised import SupervisedAframeDataset
+
+Tensor = torch.Tensor
 
 
 class TimeDomainSupervisedAframeDataset(SupervisedAframeDataset):
@@ -303,3 +306,133 @@ class TimeDomainSupervisedRegressionDataset(SupervisedAframeDataset):
         mu = mu.unsqueeze(-1).repeat(1, batch_size)
 
         return X_bg, X_fg, mu
+
+
+class TransferRegressionDataset(TimeDomainSupervisedRegressionDataset):
+    """
+    A derived class from TimeDomainSupervisedRegressionDataset.
+    This uses a pretrained resnet to predict merger time
+
+    Args:
+        weights (str):
+            Lower bound of chirp mass range (in solar masses).
+    """
+
+    def __init__(
+        self,
+        weights: str,
+        *args,
+        **kwargs,
+    ):
+        super().__init__(*args, **kwargs)
+        self.weights = weights
+
+    def build_transforms(self):
+        super().build_transforms()
+        exported = torch.export.load(self.weights)
+        exported = move_to_device_pass(
+            exported, self.device
+        )  # move to device in transforms_to_device doesn't work
+        self.graph = torch.export.unflatten(exported)
+        return
+
+    @torch.no_grad()
+    def get_embeddings(self, X):
+        X = self.graph.conv1(X)
+        X = self.graph.bn1(X)
+        X = self.graph.relu(X)
+        X = self.graph.maxpool(X)
+        for layer in self.graph.residual_layers.children():
+            X = layer(X)
+        return X
+
+    def sample_td_batch(
+        self, device: torch.device
+    ) -> tuple[Tensor | tuple[Tensor, ...], Tensor | None]:
+        """
+        Get one training batch with the same augmentations and injections
+        as applied during training.
+        """
+        batch = next(iter(self.trainer.train_dataloader))
+        batch = self.on_before_batch_transfer(batch, 0)
+        batch = self.transfer_batch_to_device(batch, device, 0)
+        [X], waveforms = batch
+        return super().inject(X, waveforms)
+
+    def on_before_batch_transfer(self, batch, _):
+        if self.trainer.training and self.waveforms_from_disk:
+            X, waveforms = batch
+            waveforms = self.slice_waveforms(waveforms)
+            batch = X, waveforms
+        return batch
+
+    def on_after_batch_transfer(self, batch, _):
+        if self.trainer.training:
+            # if we're training, perform random augmentations
+            # on input data and use it to impact labels
+            if self.waveforms_from_disk:
+                [batch], waveforms = batch
+                batch = self.inject(batch, waveforms)
+            else:
+                [batch] = batch
+                batch = self.inject(batch)
+        elif self.trainer.validating or self.trainer.sanity_checking:
+            # If we're in validation mode but we're not validating
+            # on the local device, the relevant tensors will be
+            # empty, so just pass them through with a 0 shift to
+            # indicate that this should be ignored
+            [background, _, timeslide_idx], [signals] = batch
+
+            # If we're validating, unfold the background
+            # data into a batch of overlapping kernels now that
+            # we're on the GPU so that we're not transferring as
+            # much data from CPU to GPU. Once everything is
+            # on-device, pre-inject signals into background.
+            shift = self.timeslides[timeslide_idx].shift_size
+            X_fg, mu = self.build_val_batches(background, signals)
+            batch = (shift, X_fg, mu)
+        return batch
+
+    @torch.no_grad()
+    def inject(self, X, waveforms=None):
+        X, (y, mu) = super().inject(X, waveforms)
+        X = self.get_embeddings(X)
+        return X, mu
+
+    def build_val_batches(self, background, signals):
+        X_bg, X_inj, psds = super(
+            TimeDomainSupervisedRegressionDataset, self
+        ).build_val_batches(background, signals)
+        # whiten each view of injections
+        X_fg = []
+        for inj in X_inj:
+            inj = self.whitener(inj, psds)
+            inj = self.get_embeddings(inj)
+            X_fg.append(inj)
+
+        X_fg = torch.stack(X_fg)
+
+        # Get the position of each signal in the injected dataset,
+        # normalized by the length of the whitened kernel
+        kernel_size = self.hparams.kernel_length * self.hparams.sample_rate
+        if self.hparams.num_valid_views == 1:
+            step = 0
+        else:
+            step = (
+                kernel_size
+                - self.left_pad_size
+                - self.right_pad_size
+                + self.filter_size
+            )
+            step /= self.hparams.num_valid_views - 1
+
+        mu = [
+            self.left_pad_size - self.filter_size // 2 + i * step
+            for i in range(self.hparams.num_valid_views)
+        ]
+        mu = torch.Tensor(mu).to(X_fg.device) / kernel_size
+
+        batch_size = X_fg.shape[1]
+        mu = mu.unsqueeze(-1).repeat(1, batch_size)
+
+        return X_fg, mu

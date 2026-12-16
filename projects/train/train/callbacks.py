@@ -4,6 +4,7 @@ import shutil
 import fsspec
 import h5py
 import torch
+from architectures.supervised import SupervisedTransferRegressionCombined
 from lightning import pytorch as pl
 from lightning.pytorch.callbacks import Callback
 from lightning.pytorch.cli import SaveConfigCallback
@@ -118,6 +119,53 @@ class ModelCheckpoint(pl.callbacks.ModelCheckpoint):
             shutil.copyfileobj(src, dst)
 
 
+class FusedModelCheckpoint(ModelCheckpoint):
+    def on_train_end(self, trainer, pl_module):
+        super().on_train_end(trainer, pl_module)
+        save_dir = trainer.logger.save_dir
+        torch.cuda.empty_cache()
+        # Restore the best checkpoint's weights for export.
+        # torch>=2.6 defaults torch.load to weights_only=True,
+        # which rejects the pickled distribution objects
+        # (e.g. ml4gw.distributions.Cosine) in the saved hyperparameters.
+        # Set weights_only=False and load the state_dict into pl_module.
+        with fsspec.open(self.best_model_path, "rb") as f:
+            ckpt = torch.load(f, map_location="cpu", weights_only=False)
+        pl_module.load_state_dict(ckpt["state_dict"])
+        model = SupervisedTransferRegressionCombined(
+            resnet=trainer.datamodule.graph.to("cpu"),
+            regresser=pl_module.model.to("cpu"),
+        )
+        model.eval()
+
+        X, _ = trainer.datamodule.sample_td_batch(pl_module.device)
+
+        example = X if isinstance(X, tuple) else (X,)
+        # Whitening crops the batch to a non-contiguous view. A model
+        # exported from one fails its own input check on every call, and
+        # However, if it were on CPU already, it remains non-contiguous, and
+        # a model that gets exported with `x` as an example input fails.
+        example = tuple(x.cpu().contiguous() for x in example)
+        # Dim.AUTO allows the batch size to be dynamic.
+        dynamic_shapes = tuple({0: torch.export.Dim.AUTO} for _ in example)
+        exported = torch.export.export(
+            model, example, dynamic_shapes=dynamic_shapes
+        )
+
+        with (
+            fsspec.open(f"{save_dir}/model_exported.pt2", "rb") as src,
+            fsspec.open(
+                f"{save_dir}/seperated_model_exported.pt2", "wb"
+            ) as dst,
+        ):
+            shutil.copyfileobj(src, dst)
+
+        artifacts = {"model_exported.pt2": exported}
+        for filename, artifact in artifacts.items():
+            with fsspec.open(f"{save_dir}/{filename}", "wb") as f:
+                torch.export.save(artifact, f)
+
+
 class SaveAugmentedBatch(Callback):
     def on_train_start(self, trainer, pl_module):
         if trainer.global_rank == 0:
@@ -167,6 +215,36 @@ class SaveAugmentedBatch(Callback):
                 url = maybe_wandb_logger.experiment.url
                 with fsspec.open(f"{save_dir}/wandb_url.txt", "w") as f:
                     f.write(url)
+
+
+class SaveFusedAugmentedBatch(SaveAugmentedBatch):
+    def on_train_start(self, trainer, pl_module):
+        if trainer.global_rank == 0:
+            super().on_train_start(trainer, pl_module)
+            # This only changes batch.hdf5
+            # find device module is on
+            device = pl_module.device
+            save_dir = trainer.logger.save_dir
+
+            with (
+                fsspec.open(f"{save_dir}/batch.hdf5", "rb") as src,
+                fsspec.open(f"{save_dir}/separated_batch.hdf5", "wb") as dst,
+            ):
+                shutil.copyfileobj(src, dst)
+
+            X, y, *_ = trainer.datamodule.sample_td_batch(device)
+            # If X is not a tuple, make it one for consistency
+            # of format for saving to file below
+            if not isinstance(X, tuple):
+                X = (X,)
+            batch = {f"input_{i}": x for i, x in enumerate(X)}
+            # unsupervised models have no labels
+            if y is not None:
+                if not isinstance(y, tuple):
+                    y = (y,)
+                for i, y_i in enumerate(y):
+                    batch[f"output_{i}"] = y_i
+            write_hdf5(f"{save_dir}/batch.hdf5", batch)
 
 
 class GradientTracker(Callback):
