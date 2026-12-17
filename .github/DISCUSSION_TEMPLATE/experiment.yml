@@ -1,0 +1,17 @@
+title: "[Experiment]"
+body:
+  - type: textarea
+    attributes:
+      label: What was tried
+      description: Config changes, dataset, etc.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Results
+      description: Metrics, tables, plots
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Next steps, if any
