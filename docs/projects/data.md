@@ -44,7 +44,7 @@ apptainer run $AFRAME_CONTAINER_ROOT/data.sif \
 
 Inspecting the output, (`vi ~/aframe/data/segments.txt`) it looks like there are science mode data segments between `(1240579783, 1240587612)` and `(1240594562, 1240606748)`. 
 
-Next, let's fetch strain data during those segments. One will be used for training, the other for validating
+Next, let's fetch strain data during those segments. One will be used for training, the other for validating. The output files follow the format `[prefix]-[start time]-[duration]`.
 
 ```bash
 apptainer run $AFRAME_CONTAINER_ROOT/data.sif \
@@ -53,7 +53,7 @@ apptainer run $AFRAME_CONTAINER_ROOT/data.sif \
     --end 1240587612 \
     --channels='["H1", "L1"]' \
     --sample_rate 2048 \
-    --output_directory ~/aframe/data/train/background/
+    --output_file ~/aframe/data/train/background/background-1240579783-7829.hdf5
 
 apptainer run $AFRAME_CONTAINER_ROOT/data.sif \
     python -m data fetch \
@@ -61,7 +61,7 @@ apptainer run $AFRAME_CONTAINER_ROOT/data.sif \
     --end 1240606748 \
     --channels='["H1", "L1"]' \
     --sample_rate 2048 \
-    --output_directory ~/aframe/data/train/background/
+    --output_file ~/aframe/data/train/background/background-1240594562-12186.hdf5
 ```
 
 Finally, lets generate some waveforms for training
