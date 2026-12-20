@@ -43,8 +43,6 @@ def _run(paths, output_dir):
         "[H1, L1]",
         "--mass_combos",
         str([list(c) for c in MASS_COMBOS]),
-        "--source_prior",
-        "priors.priors.end_o3_ratesandpops",
         "--output_file",
         str(output_dir / "sensitive_volume.hdf5"),
         "--plot_file",

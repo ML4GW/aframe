@@ -97,7 +97,6 @@ background shared by every population, and plot it against LVK pipelines.
     params:
         ifos=_fmt_list(config["ifos"]),
         mass_combos=lambda wc: json.dumps(population_cfg(wc.population, "mass_combos")),
-        source_prior=lambda wc: population_cfg(wc.population, "prior"),
         vetos=_fmt_list(VETOS or []),
     shell:
         "sensitive-volume"
@@ -107,7 +106,6 @@ background shared by every population, and plot it against LVK pipelines.
         " --injection_file {input.injection_file}"
         " --ifos '{params.ifos}'"
         " --mass_combos '{params.mass_combos}'"
-        " --source_prior {params.source_prior}"
         " --output_file {output.sv_data}"
         " --plot_file {output.sv_plot}"
         " --gwtc3_file {output.gwtc3_sv}"

@@ -14,7 +14,6 @@ dependencies = [
     "gwosc",
     "tqdm~=4.66",
     "ledger",
-    "priors",
     "utils",
     # Never imported directly. `DataQualityDict.from_veto_definer_file` reads
     # the LIGO_LW XML veto definer in plots/vetos/, which gwpy 4 does through
@@ -56,7 +55,7 @@ sensitive-volume = "plots.cli:main"
 vizapp = "plots.vizapp.main:cli"
 
 [dependency-groups]
-test = ["pytest>=8.3.0,<9"]
+test = ["pytest>=8.3.0,<9", "priors"]
 dev = [{ include-group = "test" }, "jupyter>=1.0.0,<2"]
 
 [tool.uv]

@@ -2,7 +2,7 @@ import atexit
 import logging
 import signal
 import traceback
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from math import floor
 from pathlib import Path
 from queue import Empty
@@ -361,7 +361,6 @@ def main(
     amplfi_fduration: float,
     integration_window_length: float,
     astro_event_rate: float,
-    source_prior: Callable,
     astro_rate_index: float,
     astro_rate_redshift: float,
     data_source: Literal["frames", "arrakis"] = "frames",
@@ -454,9 +453,6 @@ def main(
         astro_event_rate:
             Prior on rate of astrophysical events in units Gpc^-3 yr^-1,
             at redshift `astro_rate_redshift`
-        source_prior:
-            Function that returns the prior the p_astro injections were
-            drawn from, given a cosmology
         astro_rate_index:
             Power-law index of the astrophysical event rate in (1 + z)
         astro_rate_redshift:
@@ -707,7 +703,6 @@ def main(
         foreground_path,
         rejected_path,
         astro_event_rate,
-        source_prior,
         astro_rate_index,
         astro_rate_redshift,
         gdb,

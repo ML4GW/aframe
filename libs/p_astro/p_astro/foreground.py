@@ -1,18 +1,9 @@
-from typing import TYPE_CHECKING
-
 import numpy as np
 from astropy.cosmology import Cosmology
 from ledger.events import RecoveredInjectionSet
 from ledger.injections import InjectionParameterSet
 from scipy.stats import gaussian_kde
-from utils.cosmology import (
-    DEFAULT_COSMOLOGY,
-    get_astrophysical_volume,
-    log_dNdz,
-)
-
-if TYPE_CHECKING:
-    from bilby.core.prior import PriorDict
+from utils.cosmology import DEFAULT_COSMOLOGY, log_dNdz
 
 
 class ForegroundModel:
@@ -32,12 +23,6 @@ class ForegroundModel:
             The rate density of events for the relevent population,
             at redshift `rate_redshift`. Expected units are events
             per year per cubic gigaparsec
-        source_prior:
-            The instantiated prior the injections were drawn from.
-            Its redshift prior sets the weights that reweight the
-            injections to the target redshift distribution
-            (uniform in comoving volume and source-frame time), and
-            its redshift and declination bounds set the injected volume.
         cosmology:
             The cosmology to use when calculating the injected volume
         rate_index:
@@ -54,7 +39,6 @@ class ForegroundModel:
         foreground: RecoveredInjectionSet,
         rejected: InjectionParameterSet,
         astro_event_rate: float,
-        source_prior: "PriorDict",
         cosmology: Cosmology = DEFAULT_COSMOLOGY,
         rate_index: float = 0.0,
         rate_redshift: float = 0.0,
@@ -64,10 +48,16 @@ class ForegroundModel:
         self.astro_event_rate = astro_event_rate
         self.rate_index = rate_index
         self.rate_redshift = rate_redshift
-        self.injected_volume = self.get_injected_volume(source_prior)
 
-        accepted_weights = self.get_weights(foreground, source_prior)
-        rejected_weights = self.get_weights(rejected, source_prior)
+        accepted_weights = self.get_weights(foreground)
+        rejected_weights = self.get_weights(rejected)
+
+        # Weights are in Gpc^3, defined as (dVc/dz / (1 + z)) / p(z). The mean
+        # of the weights is then the integral over w * p(z) dz, which gives
+        # the injected volume.
+        self.injected_volume = np.mean(
+            np.concatenate([accepted_weights, rejected_weights])
+        )
 
         # Any injections that were not recovered (i.e., were not within the
         # specified recovery window) have a detection statistic of -inf
@@ -88,12 +78,10 @@ class ForegroundModel:
             * self.accepted_fraction
         )
 
-    def get_weights(
-        self, injections: InjectionParameterSet, source_prior: "PriorDict"
-    ) -> np.ndarray:
+    def get_weights(self, injections: InjectionParameterSet) -> np.ndarray:
         """
-        Weights that reweight injections drawn from the source prior
-        to the target redshift distribution, up to a constant.
+        Weights that reweight injections from the redshift density they
+        were drawn with to the target redshift distribution, in Gpc^3.
         """
         z = injections.redshift
         log_target = log_dNdz(
@@ -102,30 +90,8 @@ class ForegroundModel:
             rate_index=self.rate_index,
             rate_redshift=self.rate_redshift,
         )
-        log_source = np.log(source_prior["redshift"].prob(z))
+        log_source = injections.log_pdf_redshift
         return np.exp(log_target - log_source)
-
-    def get_injected_volume(self, source_prior: "PriorDict") -> float:
-        """
-        Calculate the volume of the universe in which injections were made,
-        from the redshift and declination bounds of the source prior.
-        The volume is weighted by the rate density relative to its value
-        at `rate_redshift`, so that `astro_event_rate` times this volume
-        is the rate of events.
-
-        Returns:
-            The injection volume in cubic gigaparsecs
-        """
-        redshift, dec = source_prior["redshift"], source_prior["dec"]
-        volume = get_astrophysical_volume(
-            redshift.minimum,
-            redshift.maximum,
-            self.cosmology,
-            dec_range=(dec.minimum, dec.maximum),
-            rate_index=self.rate_index,
-            rate_redshift=self.rate_redshift,
-        )
-        return volume / 1e9
 
     def fit(self):
         """

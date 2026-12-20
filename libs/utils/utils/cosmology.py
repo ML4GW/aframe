@@ -8,10 +8,11 @@ DEFAULT_COSMOLOGY = cosmo.Planck15
 
 def volume_element(cosmology, z: float) -> float:
     """
-    Calculate the differential comoving volume element per unit redshift.
+    Calculate the differential comoving volume element per unit redshift
+    and per steradian.
 
-    Computes dV/dz at a given redshift, accounting for the expansion of
-    the universe and normalized by (1+z) for rest-frame calculations.
+    Computes dV/dz/dOmega at a given redshift, accounting for the expansion
+    of the universe and normalized by (1+z) for rest-frame calculations.
 
     Args:
         cosmology (astropy.cosmology.Cosmology): The cosmological model to use
@@ -19,8 +20,8 @@ def volume_element(cosmology, z: float) -> float:
         z (float): Redshift at which to evaluate the volume element.
 
     Returns:
-        float: Differential comoving volume in Mpc^3 per unit redshift
-            at redshift z.
+        float: Differential comoving volume in Mpc^3 per steradian per
+            unit redshift at redshift z.
     """
     # Get differential comoving volume from cosmology and normalize by (1+z)
     return cosmology.differential_comoving_volume(z).value / (1 + z)
@@ -125,8 +126,9 @@ def log_dNdz(
         rate_redshift: Redshift at which the merger rate density is quoted
 
     Returns:
-        Log of 4 pi dVc/dz / (1 + z) times the rate density relative to
-        its value at `rate_redshift`, with dVc/dz in units of Gpc^3 / sr
+        Log of dVc/dz / (1 + z) times the rate density relative to its
+        value at `rate_redshift`, with dVc/dz the full-sky differential
+        comoving volume in Gpc^3
     """
     if len(z) == 0:
         return np.empty(0)
