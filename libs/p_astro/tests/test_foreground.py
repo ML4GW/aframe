@@ -46,7 +46,6 @@ def known_answer_ledgers(prior, z0):
     foreground = make_ledger(
         RecoveredInjectionSet,
         redshift=draws["redshift"][accepted],
-        dec=draws["dec"][accepted],
         log_pdf_redshift=log_pdf_redshift[accepted],
         detection_statistic=np.random.default_rng().standard_normal(
             accepted.sum()
@@ -56,7 +55,6 @@ def known_answer_ledgers(prior, z0):
     rejected = make_ledger(
         InjectionParameterSet,
         redshift=draws["redshift"][~accepted],
-        dec=draws["dec"][~accepted],
         log_pdf_redshift=log_pdf_redshift[~accepted],
     )
     return foreground, rejected

@@ -174,8 +174,6 @@ def testing_waveforms(
     utils.io_with_blocking(response_set.write, waveforms_file)
     utils.io_with_blocking(rejected_params.write, rejected_file)
 
-    # TODO: compute probability of all parameters against
-    # source and all target priors here then save them somehow
     return waveforms_file, rejected_file
 
 
