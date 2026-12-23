@@ -33,7 +33,7 @@ def authenticate():
     subprocess.run(
         ["kinit", f"{CREDKEY}@LIGO.ORG", "-k", "-t", KEYTAB], check=True
     )
-    os.environ["HTTOKENGETOPTS"] = (
+    os.environ["HTGETTOKENOPTS"] = (
         f"-i igwn -r aframe-online --credkey={CREDKEY} --nooidc"
     )
 
@@ -48,9 +48,9 @@ def run_pipeline(start: int, end: int):
         "--configfiles", "code/pipeline/config/config.yaml", "config.yaml",
         "--profile", "code/pipeline/profiles/local",
         "--config",
-        f"--test_start={start}",
-        f"--test_end={end}",
-        f"--pretrained_model_dir={RUN_DIR / 'models'}",
+        f"test_start={start}",
+        f"test_end={end}",
+        f"pretrained_model_dir={RUN_DIR / 'models'}",
     ]
     with open("snakemake.log", "w") as log:
         subprocess.run(command, stdout=log, stderr=log, check=True)
