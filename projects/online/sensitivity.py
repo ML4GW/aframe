@@ -39,7 +39,7 @@ def authenticate():
 
 
 def run_pipeline(start: int, end: int):
-    shutil.copy(AFRAME_REPO / "projects" / "online" / "sensitivity.yaml", "config.yaml")
+    shutil.copy(RUN_DIR / "sensitivity.yaml", "config.yaml")
     subprocess.run(["python", AFRAME_REPO / "scripts" / "code_snapshot.py"], check=True)
 
     command = [

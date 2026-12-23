@@ -24,6 +24,8 @@ ONLINE_CONFIGS = [
     root / "projects" / "online" / "config.yaml",
     root / "projects" / "online" / "prior.yaml",
     root / "projects" / "online" / "crontab",
+    root / "projects" / "online" / "sensitivity.py"
+    root / "projects" / "online" / "sensitivity.yaml"
 ]
 
 
