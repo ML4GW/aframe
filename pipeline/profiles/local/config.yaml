@@ -1,0 +1,30 @@
+# Snakemake local execution profile.
+#
+#     snakemake --profile pipeline/profiles/local
+#
+# Requirements on the submit node:
+#   - The aframe-smk conda environment (pipeline/envs/snakemake.yaml).
+#   - AFRAME_CONTAINER_ROOT pointing at the built .sif images
+#   - CUDA_VISIBLE_DEVICES set to the local GPU for running inference
+#
+
+cores: 16
+
+resources:
+  gpus: 1
+
+rerun-incomplete: true
+keep-going: false
+
+quiet:
+  - reason
+show-failed-logs: true
+
+software-deployment-method: apptainer
+apptainer-prefix: .snakemake/apptainer
+
+apptainer-args: >-
+  --nv
+  --bind ${AFRAME_DATA_DIRS:?set at startup by set_container_binds in pipeline/resources.smk}
+  --bind ${AFRAME_REPO:?set at startup by set_container_binds in pipeline/resources.smk}:/opt/aframe
+  --home $HOME

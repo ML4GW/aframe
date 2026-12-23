@@ -1,0 +1,12 @@
+ifos: [H1, L1]
+
+channels:
+  - H1:GDS-CALIB_STRAIN_CLEAN
+  - L1:GDS-CALIB_STRAIN_CLEAN
+
+flags:
+  - H1:DMT-ANALYSIS_READY:1
+  - L1:DMT-ANALYSIS_READY:1
+
+Tb: 2592000
+num_testing_signals: 20_000
